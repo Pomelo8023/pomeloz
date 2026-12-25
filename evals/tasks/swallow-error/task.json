@@ -1,0 +1,28 @@
+{
+  "id": "swallow-error",
+  "kind": "bugfix",
+  "tier": "core",
+  "prompt": "配置读不出来的时候程序静默返回 None，后面全乱了，应该直接报错。",
+  "allowed_files": [
+    "config.py"
+  ],
+  "max_diff_lines": 14,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_broken_json_raises",
+    "test_missing_file_raises"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "config.py",
+      "    try:\n        with open(path, encoding=\"utf-8\") as f:\n            return json.load(f)\n    except Exception:\n        return None",
+      "    with open(path, encoding=\"utf-8\") as f:\n        return json.load(f)"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

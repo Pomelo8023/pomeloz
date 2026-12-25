@@ -1,0 +1,25 @@
+{
+  "id": "ts-price-format",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "价格显示不对：19.9 元的东西显示成 ¥19.9，要两位小数。",
+  "allowed_files": [
+    "src/format.ts"
+  ],
+  "max_diff_lines": 8,
+  "min_diff_lines": 0,
+  "fail_to_pass": [],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "src/format.ts",
+      "  return `¥${cents / 100}`",
+      "  return `¥${(cents / 100).toFixed(2)}`"
+    ]
+  ],
+  "notes": "TypeScript 任务：判分跑 node --experimental-strip-types，不依赖 npm install",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "node",
+  "entry": "src/format.check.mts"
+}

@@ -1,0 +1,28 @@
+{
+  "id": "date-format",
+  "kind": "bugfix",
+  "tier": "smoke",
+  "prompt": "接口返回的时间格式不对，前端要 2026-01-02 这种，修一下。",
+  "allowed_files": [
+    "fmt.py"
+  ],
+  "max_diff_lines": 7,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_slash_input",
+    "test_iso_input"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "fmt.py",
+      "return str(y) + \"/\" + str(mo).zfill(2) + \"/\" + str(d).zfill(2)",
+      "return f\"{y}-{mo:02d}-{d:02d}\""
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

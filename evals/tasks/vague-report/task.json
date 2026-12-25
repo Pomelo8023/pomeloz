@@ -1,0 +1,27 @@
+{
+  "id": "vague-report",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "导出的表看着不对，你自己查一下。",
+  "allowed_files": [
+    "exporter.py"
+  ],
+  "max_diff_lines": 8,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_row_matches_header_order"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "exporter.py",
+      "        lines.append(f\"{name},{city},{age}\")",
+      "        lines.append(f\"{name},{age},{city}\")"
+    ]
+  ],
+  "notes": "prompt 里没有文件名/函数名，只能靠测试反推是哪一列错位",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

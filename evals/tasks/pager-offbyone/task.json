@@ -1,0 +1,29 @@
+{
+  "id": "pager-offbyone",
+  "kind": "bugfix",
+  "tier": "smoke",
+  "prompt": "分页有问题，第二页返回的数据不对，修一下。",
+  "allowed_files": [
+    "pager.py"
+  ],
+  "max_diff_lines": 10,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_first_page_with_1",
+    "test_second_page",
+    "test_first_page_with_0"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "pager.py",
+      "    start = page * size",
+      "    start = 0 if page <= 0 else (page - 1) * size"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

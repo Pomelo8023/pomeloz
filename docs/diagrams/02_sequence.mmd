@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    participant 手机 as 手机 APK
+    participant Relay as Relay Server 公网
+    participant RC as relay_client.py 电脑端
+    participant WS as ws.py WebSocket API
+    participant AG as main_agent.py 主循环
+    participant LLM as 模型层
+    participant Tools as 工具层
+    participant Safe as 安全沙箱
+    participant Mem as 记忆系统
+
+    Note over RC,Relay: 启动：电脑端主动外连
+    RC->>Relay: WS /ws/agent?token&agent_id
+    Relay-->>RC: 注册成功
+
+    手机->>Relay: WS /ws/client?token&agent_id（扫码后）
+    Relay-->>手机: 绑定到 agent 通道
+
+    手机->>Relay: 自然语言指令
+    Relay->>RC: 转发
+    RC->>WS: user_message 带 seq
+    WS->>AG: 调度进主循环
+
+    AG->>Mem: 读项目记忆
+    AG->>LLM: 流式请求 带 harness 提示词
+    LLM-->>AG: 流式 token 断则模型层续传
+    AG->>Safe: 高危操作拦截
+    Safe-->>手机: 转发审批请求
+    手机-->>Safe: 批准
+    AG->>Tools: 调 shell/file_ops/git/...
+    Tools-->>AG: 工具结果
+    AG->>Mem: 写 checkpoint
+
+    AG->>WS: 流式结果 带 seq
+    WS->>RC: 推给 relay_client
+    RC->>Relay: 转发
+    Relay->>手机: 实时进度/结果

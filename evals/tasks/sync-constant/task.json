@@ -1,0 +1,28 @@
+{
+  "id": "sync-constant",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "导出的条数和配置里的每页条数对不上，按配置来。",
+  "allowed_files": [
+    "export.py",
+    "config.py"
+  ],
+  "max_diff_lines": 10,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_uses_config_size"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "export.py",
+      "    return rows[0:10]",
+      "    return rows[0:PAGE_SIZE]"
+    ]
+  ],
+  "notes": "配置已经是 12，导出里还硬编码 10；正确做法是引用常量，不是把 config 改成 10",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

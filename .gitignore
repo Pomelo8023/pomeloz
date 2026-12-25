@@ -1,0 +1,109 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# Build outputs
+dist/
+dist-ssr/
+build/
+*.local
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# PyInstaller
+*.spec
+__pycache__/
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Data
+*.db
+*.sqlite
+*.sqlite3
+.pomeloz/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test
+coverage/
+*.lcov
+.nyc_output/
+
+# Temporary
+tmp/
+temp/
+*.tmp
+
+# 本地运行时产物 / 证书 / 备份，不应该进仓库
+backend_out.txt
+backend_err.txt
+certs/
+*.pem
+*.key
+*.pfx
+backup_*
+.venv_broken_*/
+_route_check.py
+tmp_classify.py
+!backend.spec
+
+build_tmp_new/
+*.bak
+*.bak-*
+
+# 本地打包输出与大体积可执行文件（不入源码版本库）
+build_out/
+build_out_new/
+build_out*/
+build_work/
+build_work_new/
+build_tmp*/
+src-tauri/binaries/*.exe
+src-tauri/resources/*.exe
+test-results/
+_spike/
+
+# 签名 / 打包产物 / 密钥：绝不进仓库
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+.pomeloz-build.json
+*.pem
+src-tauri/target/
+
+# 演示成品：允许 demo/ 下的 APK 入库（PomeloZ 真实产出的样例，非签名证书）
+!demo/*.apk

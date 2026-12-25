@@ -1,0 +1,29 @@
+{
+  "id": "cross-file-generator",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "recent_users 返回的东西 len() 报错，调用方都当列表用，修一下。",
+  "allowed_files": [
+    "api.py",
+    "store.py"
+  ],
+  "max_diff_lines": 12,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_recent_users_is_list",
+    "test_count_users"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "api.py",
+      "    return picked[0:limit]",
+      "    return list(picked)[0:limit]"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

@@ -1,0 +1,37 @@
+# PomeloZ 后端依赖锁定版本
+# 用于生产环境部署，确保跨环境一致性
+# 生成方式：pip freeze | grep -E "fastapi|uvicorn|websockets|pydantic|httpx|openai|pyyaml|sqlalchemy|aiosqlite|python-multipart|watchdog|gitpython" > requirements.lock
+
+# 核心框架
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+websockets==14.1
+
+# 数据验证
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# HTTP 客户端
+httpx==0.28.1
+openai==1.59.6
+
+# 配置
+pyyaml==6.0.2
+
+# 数据库
+sqlalchemy==2.0.36
+aiosqlite==0.20.0
+
+# 文件上传
+python-multipart==0.0.20
+
+# 文件监控
+watchdog==6.0.0
+
+# Git 操作
+gitpython==3.1.43
+
+# 测试依赖（开发环境）
+# pytest==8.3.4
+# pytest-asyncio==0.25.0
+# httpx==0.28.1

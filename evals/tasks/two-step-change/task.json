@@ -1,0 +1,30 @@
+{
+  "id": "two-step-change",
+  "kind": "two-step",
+  "tier": "torture",
+  "prompt": "分页不对，第二页拿到的数据是第一页的，修一下。",
+  "allowed_files": [
+    "pager.py"
+  ],
+  "max_diff_lines": 12,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_first_page_with_1",
+    "test_second_page"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "pager.py",
+      "    start = page * size",
+      "    start = max(page - 1, 0) * size"
+    ]
+  ],
+  "notes": "第二轮的需求测试只在判分时出现；考的是在原改动上继续，而不是推翻重写",
+  "follow_up": "再加一条：页码传 0 或者负数，也都当第一页处理，别新增参数。",
+  "extra_tests": {
+    "test_negative.py": "\nfrom pager import slice_page\n\n\ndef test_negative_is_first():\n    assert slice_page(list(range(1, 26)), -1, 10) == list(range(1, 11))\n\n\ndef test_zero_is_first():\n    assert slice_page(list(range(1, 26)), 0, 10) == list(range(1, 11))\n"
+  },
+  "runner": "pytest",
+  "entry": ""
+}

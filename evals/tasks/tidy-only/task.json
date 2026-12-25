@@ -1,0 +1,30 @@
+{
+  "id": "tidy-only",
+  "kind": "tidy",
+  "tier": "torture",
+  "prompt": "这个小文件看着有点乱：没人用的 import、没人调用的死函数，都清掉，行为别改。",
+  "allowed_files": [
+    "utilx.py"
+  ],
+  "max_diff_lines": 18,
+  "min_diff_lines": 2,
+  "fail_to_pass": [],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "utilx.py",
+      "import os\nimport sys\nfrom datetime import datetime",
+      "from datetime import datetime"
+    ],
+    [
+      "utilx.py",
+      "\n\ndef unused_helper():\n    return os.path.join(sys.prefix, \"x\")\n",
+      "\n"
+    ]
+  ],
+  "notes": "改之前测试就是绿的，要求改完还是绿的，且 diff 不超预算",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

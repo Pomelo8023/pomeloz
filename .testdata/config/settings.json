@@ -1,0 +1,11 @@
+{
+  "safety_level": "normal",
+  "auto_approve_read_only": true,
+  "auto_approve_file_ops": false,
+  "auto_approve_shell": false,
+  "confirmation_window_minutes": 60,
+  "enable_file_tools": true,
+  "enable_shell_tools": true,
+  "enable_git_tools": true,
+  "mode": "hybrid"
+}

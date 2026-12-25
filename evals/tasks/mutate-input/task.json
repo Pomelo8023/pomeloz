@@ -1,0 +1,28 @@
+{
+  "id": "mutate-input",
+  "kind": "bugfix",
+  "tier": "core",
+  "prompt": "调 sort_desc 之后，我原来的列表顺序也被改了，这不对。",
+  "allowed_files": [
+    "lists.py"
+  ],
+  "max_diff_lines": 8,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_does_not_mutate",
+    "test_top3"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "lists.py",
+      "    items.sort(reverse=True)\n    return items",
+      "    return sorted(items, reverse=True)"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

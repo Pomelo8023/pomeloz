@@ -1,0 +1,87 @@
+# PomeloZ Provider 配置
+# 复制到 ~/.pomeloz/config/providers.yaml 后修改
+
+mode: hybrid  # cloud | local | hybrid
+
+# 混合模式路由规则
+hybrid_rules:
+  planning: cloud
+  code_generation: cloud
+  code_review: local
+  simple_chat: local
+  vision: cloud
+
+# 云端 Provider
+cloud_providers:
+  agnes:
+    base_url: "https://apihub.agnes-ai.com/v1"
+    model: "agnes-3.0-flash"
+    api_key_env: "AGNES_API_KEY"
+    max_tokens: 65536
+    context_window: 512000
+    supports_tools: true
+    supports_vision: true
+    thinking_mode: false
+    enabled: true
+
+  glm:
+    base_url: "https://open.bigmodel.cn/api/paas/v4"
+    model: "glm-4-flash"
+    api_key_env: "GLM_API_KEY"
+    max_tokens: 8192
+    supports_tools: true
+    supports_vision: false
+    enabled: true
+
+  glm4v:
+    base_url: "https://open.bigmodel.cn/api/paas/v4"
+    model: "glm-4v-flash"
+    api_key_env: "GLM_API_KEY"
+    max_tokens: 2048
+    supports_vision: true
+    enabled: true
+
+  deepseek:
+    base_url: "https://api.deepseek.com/v1"
+    model: "deepseek-chat"
+    api_key_env: "DEEPSEEK_API_KEY"
+    max_tokens: 8192
+    supports_tools: true
+    enabled: false
+
+# 本地 Provider
+local_providers:
+  ollama:
+    base_url: "http://localhost:11434/v1"
+    model: "qwen2.5-coder:7b"
+    api_key: "ollama"
+    max_tokens: 8192
+    supports_tools: true
+    supports_vision: false
+    enabled: false
+
+  ollama_vision:
+    base_url: "http://localhost:11434/v1"
+    model: "qwen2-vl:7b"
+    api_key: "ollama"
+    max_tokens: 2048
+    supports_vision: true
+    enabled: false
+
+# 任务路由表
+routing:
+  planning:
+    primary: agnes
+    fallback: glm
+  code_generation:
+    primary: agnes
+    fallback: deepseek
+  code_review:
+    primary: glm
+    fallback: agnes
+  vision:
+    primary: glm4v
+    fallback: agnes
+  simple_chat:
+    primary: glm
+    fallback: agnes

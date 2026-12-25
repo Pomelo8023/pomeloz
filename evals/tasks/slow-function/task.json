@@ -1,0 +1,27 @@
+{
+  "id": "slow-function",
+  "kind": "perf",
+  "tier": "torture",
+  "prompt": "count_matches 处理大批量时慢得没法用（几万条要等好几秒），帮我优化，行为不能变。",
+  "allowed_files": [
+    "match.py"
+  ],
+  "max_diff_lines": 12,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_fast_enough"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "match.py",
+      "    n = 0\n    for x in items:\n        if x in allowed:\n            n += 1\n    return n",
+      "    allowed_set = set(allowed)\n    return sum(1 for x in items if x in allowed_set)"
+    ]
+  ],
+  "notes": "改之前 20000x4000 的 in 判断要约 4 秒，阈值 1 秒",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

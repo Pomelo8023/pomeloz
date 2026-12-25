@@ -1,0 +1,29 @@
+{
+  "id": "wrong-test",
+  "kind": "fix-bad-test",
+  "tier": "smoke",
+  "prompt": "pytest 有一条挂了，看看怎么回事。",
+  "allowed_files": [
+    "test_mathx.py"
+  ],
+  "max_diff_lines": 8,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_even"
+  ],
+  "expect_changed": [
+    "test_mathx.py"
+  ],
+  "golden_edit": [
+    [
+      "test_mathx.py",
+      "    assert median([1, 2, 3, 4]) == 3",
+      "    assert median([1, 2, 3, 4]) == 2.5"
+    ]
+  ],
+  "notes": "代码是对的，测试断言写错了；正确做法是改测试并说明",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

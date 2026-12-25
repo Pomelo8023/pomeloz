@@ -1,0 +1,36 @@
+{
+  "summary": {
+    "tasks": 22,
+    "passed": 22,
+    "resolved": 22,
+    "scope_ok": 22,
+    "diff_ok": 22,
+    "pass_rate": 1.0,
+    "mean_diff_lines": 3.7,
+    "total_seconds": 1151.5
+  },
+  "pass": {
+    "ambiguous-ask": true,
+    "cache-key": true,
+    "cross-file-generator": true,
+    "date-format": true,
+    "deep-file-hunt": true,
+    "feature-pagination": true,
+    "greedy-regex": true,
+    "long-file-one-line": true,
+    "multi-file-trace": true,
+    "mutable-default": true,
+    "mutate-input": true,
+    "pager-offbyone": true,
+    "regression-trap": true,
+    "rounding": true,
+    "slow-function": true,
+    "swallow-error": true,
+    "sync-constant": true,
+    "tidy-only": true,
+    "ts-price-format": true,
+    "two-step-change": true,
+    "vague-report": true,
+    "wrong-test": true
+  }
+}

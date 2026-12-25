@@ -1,0 +1,27 @@
+{
+  "id": "rounding",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "金额保留两位小数，2.675 应该显示 2.68，现在算出来是 2.67。",
+  "allowed_files": [
+    "money.py"
+  ],
+  "max_diff_lines": 12,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_half_up"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "money.py",
+      "    return round(x, 2)",
+      "    from decimal import Decimal, ROUND_HALF_UP\n    return float(Decimal(str(x)).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP))"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

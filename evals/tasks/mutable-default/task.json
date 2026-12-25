@@ -1,0 +1,32 @@
+{
+  "id": "mutable-default",
+  "kind": "bugfix",
+  "tier": "core",
+  "prompt": "add_tag 只要不传 tags，就会把上一次的标签带进来。",
+  "allowed_files": [
+    "tags.py"
+  ],
+  "max_diff_lines": 8,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_no_state_leak"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "tags.py",
+      "def add_tag(tag, tags=[]):",
+      "def add_tag(tag, tags=None):"
+    ],
+    [
+      "tags.py",
+      "    tags.append(tag)",
+      "    if tags is None:\n        tags = []\n    tags.append(tag)"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

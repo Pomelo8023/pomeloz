@@ -1,0 +1,159 @@
+@font-face {
+  font-family: 'ChillRound';
+  src: url('/fonts/ChillRoundM.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  /* 移除移动端点击蓝色方块 */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html, body, #app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 加到主屏幕（standalone）时也保持深色底，避免启动白闪 */
+html {
+  background: #08080A;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: 'ChillRound', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  color: #2C3323;
+  background: #08080A;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* 移除移动端双击缩放延迟 */
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+}
+
+/* 深色底板：刻意画到视口之外一圈。
+   iOS 键盘弹起时浏览器可能把可视区往上推几像素到上百像素，
+   露出来的是"页面之外"的区域，普通元素背景盖不到；这块 fixed 底板比视口大一圈，
+   推出去看到的仍是深色，不会再有一条白边。 */
+body::before {
+  content: '';
+  position: fixed;
+  top: -100vh;
+  left: -100vw;
+  right: -100vw;
+  bottom: -100vh;
+  background: var(--pomelo-bg, #08080A);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* 滚动条样式：全局隐藏（手机上和胶囊输入框里那条白杠就是它），仍可正常滑动/滚轮 */
+* {
+  scrollbar-width: none;        /* Firefox */
+  -ms-overflow-style: none;     /* 旧 Edge / IE */
+}
+
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: transparent;
+}
+
+/* 按钮通用样式 - 移除所有原生样式 */
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  outline: none;
+  padding: 0;
+  color: inherit;
+  /* 移除原生外观 */
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  /* 防止长按选中 */
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  /* 过渡动画 */
+  transition: opacity 0.15s ease, transform 0.15s ease, background 0.2s ease;
+}
+
+button:active {
+  transform: scale(0.95);
+  opacity: 0.8;
+}
+
+/* 输入框通用样式 - 移除所有原生样式 */
+input, select, textarea {
+  font-family: inherit;
+  border: none;
+  outline: none;
+  background: none;
+  /* 移除原生外观 */
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  /* 允许输入框选中文字 */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* 移除 iOS 输入框圆角和阴影 */
+input[type="text"], input[type="password"], input[type="email"], input[type="search"], textarea {
+  -webkit-border-radius: 0;
+  border-radius: 0;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+}
+
+/* 移除 select 原生下拉箭头 */
+select {
+  background-image: none;
+  background-repeat: no-repeat;
+  background-position: right center;
+  padding-right: 24px;
+}
+
+/* 链接样式 */
+a {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 图片样式 */
+img {
+  max-width: 100%;
+  display: block;
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+/* 允许代码块和输入框选中文字 */
+pre, code, .markdown-body {
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+}

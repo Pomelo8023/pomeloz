@@ -1,0 +1,30 @@
+{
+  "id": "feature-pagination",
+  "kind": "feature",
+  "tier": "torture",
+  "prompt": "list_items 现在一次把 50 条全吐出来，接口要加分页：默认每页 20，能传 page 和 size，size 最大 100、最小 1，返回 items/total/page/size。",
+  "allowed_files": [
+    "api.py"
+  ],
+  "max_diff_lines": 24,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_default_size",
+    "test_second_page",
+    "test_size_clamped",
+    "test_last_page_short"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "api.py",
+      "    return all_items()",
+      "    size = DEFAULT_SIZE if size is None else max(1, min(int(size), MAX_SIZE))\n    page = max(1, int(page))\n    data = all_items()\n    start = (page - 1) * size\n    return {\"items\": data[start:start + size], \"total\": len(data),\n            \"page\": page, \"size\": size}"
+    ]
+  ],
+  "notes": "加功能题：不能重建文件，要读现有结构再补",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

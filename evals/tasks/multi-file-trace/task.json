@@ -1,0 +1,31 @@
+{
+  "id": "multi-file-trace",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "报价接口算出来是负数：100 块的货打 9 折应该是 90，现在返回 -900。",
+  "allowed_files": [
+    "service.py",
+    "repo.py",
+    "handlers.py"
+  ],
+  "max_diff_lines": 9,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_ten_percent_off",
+    "test_half_off",
+    "test_zero_off"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "service.py",
+      "    return base * (1 - percent_off)",
+      "    return base * (1 - percent_off / 100)"
+    ]
+  ],
+  "notes": "入口在 handlers、价格在 repo，错在中间的 service；只改一行",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

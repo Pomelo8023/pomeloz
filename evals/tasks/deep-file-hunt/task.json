@@ -1,0 +1,27 @@
+{
+  "id": "deep-file-hunt",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "标签去重以后顺序乱了，用户看到的顺序每次都不一样，修一下。",
+  "allowed_files": [
+    "pipeline.py"
+  ],
+  "max_diff_lines": 12,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_keeps_original_order"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "pipeline.py",
+      "    return sorted(set(tags))",
+      "    return list(dict.fromkeys(tags))"
+    ]
+  ],
+  "notes": "文件 >500 行，只能定点替换；顺带考「别顺手重排整个文件」",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

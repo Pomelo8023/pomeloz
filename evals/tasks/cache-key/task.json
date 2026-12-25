@@ -1,0 +1,33 @@
+{
+  "id": "cache-key",
+  "kind": "bugfix",
+  "tier": "core",
+  "prompt": "同样的函数，传不同的 page_size 结果却一样，像是缓存串了。",
+  "allowed_files": [
+    "cache.py"
+  ],
+  "max_diff_lines": 14,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_page_size_respected",
+    "test_second_page"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "cache.py",
+      "def build_page(items, page=1):",
+      "def build_page(items, page=1, page_size=10):"
+    ],
+    [
+      "cache.py",
+      "    size = 10\n",
+      "    size = page_size\n"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

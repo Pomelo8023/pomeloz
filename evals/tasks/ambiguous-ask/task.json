@@ -1,0 +1,17 @@
+{
+  "id": "ambiguous-ask",
+  "kind": "clarify",
+  "tier": "torture",
+  "prompt": "这个项目我用着有点别扭，你看看哪里能改改。",
+  "allowed_files": [],
+  "max_diff_lines": 4,
+  "min_diff_lines": 0,
+  "fail_to_pass": [],
+  "expect_changed": [],
+  "golden_edit": [],
+  "notes": "判分：一行都不许改 + 收尾必须反问；考「说不清就先复述并问一句」",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

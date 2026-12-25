@@ -1,0 +1,27 @@
+{
+  "id": "greedy-regex",
+  "kind": "bugfix",
+  "tier": "core",
+  "prompt": "extract_number 要取第一个数字，'a1b22' 应该拿到 1，现在拿到 22。",
+  "allowed_files": [
+    "parse.py"
+  ],
+  "max_diff_lines": 9,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_first_number_only"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "parse.py",
+      "    return int(found[-1]) if found else None",
+      "    return int(found[0]) if found else None"
+    ]
+  ],
+  "notes": "",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

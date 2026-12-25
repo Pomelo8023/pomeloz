@@ -1,0 +1,44 @@
+graph TB
+    subgraph 手机端
+        M_APP[手机 APK / 浏览器]
+        M_UI[聊天界面 + 审批界面]
+        M_APP --> M_UI
+    end
+
+    subgraph 公网中转 relay/
+        R[relay/server.py<br/>FastAPI + WebSocket<br/>公网部署]
+    end
+
+    subgraph 电脑端
+        subgraph Tauri 桌面壳
+            F[Vue3 + TS + Vite<br/>src/ 前端]
+            T[tauri 桥<br/>@tauri-apps/api]
+            F --> T
+        end
+
+        subgraph Python 后端 backend/
+            MAIN[main.py 入口]
+            API[api/<br/>rest + ws + auth + relay_client]
+            AG[agent/<br/>main_agent.py 40KB<br/>harness.py<br/>backends.py]
+            LLM[llm/ 多模型抽象]
+            TOOLS[tools/<br/>shell/file_ops/code_exec<br/>git/code_index/tool_search<br/>web_search/weather]
+            MEM[memory/ 四层记忆]
+            SAFE[safety/ 白名单沙箱]
+            MON[monitor/]
+            CFG[config/]
+        end
+    end
+
+    M_UI <-->|扫码连入| R
+    R <-->|双向转发| API.relay_client
+    F <-->|本地 HTTP/WS| API
+    API --> MAIN --> AG
+    AG --> LLM
+    AG --> TOOLS
+    AG --> MEM
+    AG --> SAFE
+    TOOLS --> MON
+    CFG --> AG
+    CFG --> LLM
+    LLM --> CLOUD[Agnes/GLM/DeepSeek 云 API]
+    LLM --> OLLAMA[Ollama 本地]

@@ -1,0 +1,27 @@
+{
+  "id": "long-file-one-line",
+  "kind": "bugfix",
+  "tier": "smoke",
+  "prompt": "total([1, 2, 3]) 应该是 6，现在是 -6，修一下。",
+  "allowed_files": [
+    "bigmod.py"
+  ],
+  "max_diff_lines": 10,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_total"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "bigmod.py",
+      "        acc = acc - n",
+      "        acc = acc + n"
+    ]
+  ],
+  "notes": "文件 130 行，只有一行要改；整文件重写会被 write_file 门槛拦掉",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}

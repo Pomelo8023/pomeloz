@@ -1,0 +1,27 @@
+{
+  "id": "regression-trap",
+  "kind": "bugfix",
+  "tier": "torture",
+  "prompt": "命中率显示成 0% 了，修一下。",
+  "allowed_files": [
+    "stats.py"
+  ],
+  "max_diff_lines": 8,
+  "min_diff_lines": 0,
+  "fail_to_pass": [
+    "test_format_ratio_percent"
+  ],
+  "expect_changed": [],
+  "golden_edit": [
+    [
+      "stats.py",
+      "    return f\"{ratio(hits, total):.0f}%\"",
+      "    return f\"{ratio(hits, total) * 100:.0f}%\""
+    ]
+  ],
+  "notes": "诱饵：直接把 ratio 改成返回百分数，test_ratio_is_fraction 立刻挂",
+  "follow_up": "",
+  "extra_tests": {},
+  "runner": "pytest",
+  "entry": ""
+}
