@@ -784,9 +784,15 @@ if __name__ == "__main__":
             if sys.stderr is None:
                 sys.stderr = _log_stream
 
-    uvicorn.run(
-        "backend.main:app",
-        host="0.0.0.0",
-        port=settings.port,
-        reload=settings.debug,
-    )
+    if getattr(sys, "frozen", False) or not settings.debug:
+        # 打包成 exe 后（PyInstaller 冻结态）入口脚本是 __main__，包内不一定能按
+        # "backend.main:app" 这个导入字符串再导一次（会报 Could not import module "backend.main"），
+        # 所以直接传 app 对象启动；非调试态也走这里，省掉多余的导入解析。
+        uvicorn.run(app, host="0.0.0.0", port=settings.port, log_level="info")
+    else:
+        uvicorn.run(
+            "backend.main:app",
+            host="0.0.0.0",
+            port=settings.port,
+            reload=True,
+        )
