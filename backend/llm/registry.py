@@ -3,15 +3,79 @@ Provider 注册表 + 任务级路由
 配置驱动，零代码切换模型
 """
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
 import yaml
 
 from backend.llm.base import LLMClient
-from backend.llm.openai_compat import OpenAICompatClient
+from backend.llm.openai_compat import OpenAICompatClient, mask_api_key
 from backend.llm.resilient_client import ResilientChatClient
 from backend.config.settings import settings
+
+_KEY_SPLIT_RE = re.compile(r"[\s,;]+")
+_BEARER_RE = re.compile(r"(?i)\bbearer\s+")
+
+
+def clean_api_keys(values) -> list[str]:
+    """把任意输入（Key 列表 / 多行文本 / 逗号分隔 / 带 Bearer 前缀）清洗成去重保序的明文 Key 列表。"""
+    if values is None:
+        return []
+    if isinstance(values, str):
+        raw_items = _KEY_SPLIT_RE.split(_BEARER_RE.sub("", values))
+    elif isinstance(values, (list, tuple, set)):
+        raw_items = []
+        for v in values:
+            if isinstance(v, str):
+                raw_items.extend(_KEY_SPLIT_RE.split(_BEARER_RE.sub("", v)))
+    else:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_items:
+        k = raw.strip().strip('"').strip("'")
+        if k.lower().startswith("bearer "):
+            k = k[7:].strip()
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        out.append(k)
+    return out
+
+
+def resolve_key_plan(old_pool: list[str], plan) -> list[str]:
+    """把前端的 keyPlan 解析成新的密钥池。
+
+    plan 是有序列表：字符串 = 新的明文 Key；整数 n（或 {"keep": n}）= 沿用旧池第 n 把。
+    这样前端不用回传已保存 Key 的明文，也能完成「保留 / 替换 / 删除 / 新增」。
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(k: str):
+        k = (k or "").strip()
+        if k and k not in seen:
+            seen.add(k)
+            out.append(k)
+
+    for item in (plan or []):
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, int):
+            if 0 <= item < len(old_pool):
+                _add(old_pool[item])
+        elif isinstance(item, str):
+            for k in clean_api_keys([item]):
+                _add(k)
+        elif isinstance(item, dict) and "keep" in item:
+            try:
+                idx = int(item["keep"])
+            except Exception:
+                continue
+            if 0 <= idx < len(old_pool):
+                _add(old_pool[idx])
+    return out
 
 
 # Agnes 网关域名换过几轮，而且国内站与国际站的 Key 不通用：
@@ -79,26 +143,35 @@ class ProviderRegistry:
         with open(self.config_path, "w", encoding="utf-8") as f:
             yaml.dump(self._config, f, allow_unicode=True, default_flow_style=False)
 
-    def _get_api_key(self, provider_config: dict) -> str:
-        """获取 API Key - 优先环境变量"""
+    def _get_api_keys(self, provider_config: dict) -> list[str]:
+        """获取密钥池（有序、去重）：api_keys 列表优先；没有则退回单个 api_key / 环境变量。
+
+        兼容老配置只写了 api_key 的情况；环境变量 api_key_env 有值时排在最前。
+        """
+        pool = clean_api_keys(provider_config.get("api_keys"))
         env_var = provider_config.get("api_key_env")
-        if env_var and os.getenv(env_var):
-            return os.getenv(env_var)
-        return provider_config.get("api_key", "")
+        env_key = os.getenv(env_var) if env_var else ""
+        merged: list[str] = []
+        for k in [*clean_api_keys([env_key]), *pool, *clean_api_keys([provider_config.get("api_key")])]:
+            if k and k not in merged:
+                merged.append(k)
+        return merged
+
+    def _get_api_key(self, provider_config: dict) -> str:
+        """获取第一把 API Key（兼容旧调用方）"""
+        keys = self._get_api_keys(provider_config)
+        return keys[0] if keys else ""
 
     def _create_client(self, name: str, config: dict) -> Optional[LLMClient]:
         """创建 LLM 客户端"""
         if not config.get("enabled", False):
             return None
 
-        api_key = self._get_api_key(config)
+        api_keys = self._get_api_keys(config)
+        api_key = api_keys[0] if api_keys else ""
+        # 只要密钥池里有 Key 就能建客户端（以前只看单个 api_key，只填 api_keys 会直接失效）
         if not api_key and name not in ("ollama", "ollama_vision"):
             return None
-
-        # 密钥池：从配置读取 api_keys 列表
-        api_keys = config.get("api_keys", [])
-        if not api_keys and api_key:
-            api_keys = [api_key]
 
         return OpenAICompatClient(
             provider_name=name,
@@ -307,20 +380,40 @@ class ProviderRegistry:
             name = p.get("name", "")
             if not name:
                 continue
-            new_key = p.get("apiKey") or p.get("api_key", "")
-            # 如果前端传来空 key，保留旧的
-            old = old_cloud.get(name, {})
-            old_key = old.get("api_key", "")
+            old = old_cloud.get(name, {}) or {}
+            old_pool = self._get_api_keys(old)
+            new_key = (p.get("apiKey") or p.get("api_key") or "").strip()
             incoming_base = p.get("baseUrl") or p.get("base_url", old.get("base_url", ""))
-            cloud[name] = {
+
+            # 密钥池合并：新前端用 keyPlan（保留旧下标 / 替换 / 删除 / 追加）；
+            # 也接受直传 apiKeys 完整明文列表；都没有时按老逻辑处理单个 apiKey。
+            if isinstance(p.get("apiKeyPlan"), list) or isinstance(p.get("keyPlan"), list):
+                plan = p.get("apiKeyPlan") if isinstance(p.get("apiKeyPlan"), list) else p.get("keyPlan")
+                pool = resolve_key_plan(old_pool, plan)
+            elif p.get("apiKeys") is not None or p.get("api_keys") is not None:
+                pool = clean_api_keys(p.get("apiKeys") if p.get("apiKeys") is not None else p.get("api_keys"))
+            elif new_key:
+                # 旧版设置页只有一个 Key 输入框：填了就是替换整池
+                pool = [new_key]
+            else:
+                # 前端没传任何密钥信息：保留后端原来的池
+                pool = old_pool
+
+            entry = dict(old)
+            entry.update({
                 "base_url": _normalize_base_url(incoming_base),
                 "model": p.get("model") or old.get("model", ""),
-                "api_key": new_key if new_key else old_key,
+                "api_key": pool[0] if pool else "",
                 "enabled": p.get("enabled", False),
                 "supports_tools": old.get("supports_tools", True),
                 "supports_vision": old.get("supports_vision", p.get("supportsVision", False)),
                 "max_tokens": old.get("max_tokens", 8192),
-            }
+            })
+            if pool:
+                entry["api_keys"] = pool
+            else:
+                entry.pop("api_keys", None)
+            cloud[name] = entry
 
         # 只支持 OpenAI 兼容接口的 provider 才进 cloud_providers；ollama 这类本地地址单独归类
         local_names = {"ollama", "ollama_vision"}
@@ -348,20 +441,53 @@ class ProviderRegistry:
         self._save_config()
         self._close_resilient_cache()
 
+    def _key_runtime_states(self, name: str) -> dict[str, dict]:
+        """从已缓存客户端里取某模型密钥池的运行状态（按 Key 明文映射，内部用，不返回给前端）。"""
+        states: dict[str, dict] = {}
+        for rc in list(self._resilient_cache.values()):
+            clients = [getattr(rc, "primary", None), *(getattr(rc, "fallbacks", None) or [])]
+            for c in clients:
+                if c is None or getattr(c, "provider_name", "") != name:
+                    continue
+                fn = getattr(c, "key_states_by_value", None)
+                if not callable(fn):
+                    continue
+                try:
+                    for k, st in fn().items():
+                        prev = states.get(k)
+                        # 任一客户端显示异常就保留异常状态
+                        if prev is None or (prev.get("state") == "ok" and st.get("state") != "ok"):
+                            states[k] = st
+                except Exception:
+                    pass
+        return states
+
     def list_providers(self) -> list[dict]:
-        """列出所有 Provider 状态"""
+        """列出所有 Provider 状态（含脱敏密钥池与每把 Key 的当前状态，绝不返回明文）"""
         result = []
         all_providers = {
             **self._config.get("cloud_providers", {}),
             **self._config.get("local_providers", {}),
         }
         for name, config in all_providers.items():
+            pool = self._get_api_keys(config)
+            runtime = self._key_runtime_states(name)
+            keys_info = []
+            for k in pool:
+                st = runtime.get(k) or {}
+                keys_info.append({
+                    "masked": mask_api_key(k),
+                    "state": st.get("state") or "ok",
+                    "cooldown_seconds": int(st.get("cooldown_seconds") or 0),
+                })
             result.append({
                 "name": name,
                 "model": config.get("model", ""),
                 "base_url": config.get("base_url", ""),
                 "enabled": config.get("enabled", False),
-                "has_api_key": bool(self._get_api_key(config)),
+                "has_api_key": bool(pool),
+                "key_count": len(pool),
+                "keys": keys_info,
                 "type": "cloud" if name in self._config.get("cloud_providers", {}) else "local",
             })
         return result

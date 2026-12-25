@@ -341,14 +341,60 @@
               <label>模型名</label>
               <input v-model="provider.model" class="field-input" />
             </div>
-            <div class="field-row">
-              <label>API Key</label>
-              <input
-                v-model="provider.apiKey"
-                type="password"
-                class="field-input"
-                :placeholder="provider.hasApiKey ? '已保存密钥（留空不修改）' : '输入 API Key'"
-              />
+            <div class="key-pool">
+              <div class="key-pool__header">
+                <span class="key-pool__title">API Key 密钥池</span>
+                <span class="key-pool__meta">{{ keyPoolSummary(provider) }}</span>
+              </div>
+              <p class="key-pool__hint">
+                可以放多把 Key：调用时自动轮换分摊限流，某把失效或被限流会自动跳过换下一把，不用手动切换。
+              </p>
+              <div v-if="poolRows(provider).length" class="key-pool__list">
+                <div
+                  v-for="row in poolRows(provider)"
+                  :key="row.uid"
+                  class="key-pool__row"
+                  :class="'is-' + row.state"
+                >
+                  <template v-if="editingKeySlot === row.uid">
+                    <input
+                      v-model="editingKeyValue"
+                      class="field-input key-pool__edit-input"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      :placeholder="row.kind === 'new' ? '输入新的 Key' : '输入新的 Key 替换这一把（留空不改）'"
+                      @keyup.enter="commitKeyEdit(provider, row)"
+                    />
+                    <div class="key-pool__row-actions">
+                      <button class="key-chip key-chip--primary" @click="commitKeyEdit(provider, row)">确定</button>
+                      <button class="key-chip" @click="editingKeySlot = ''">取消</button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <span class="key-pool__order">{{ row.order }}</span>
+                    <code class="key-pool__masked">{{ row.masked }}</code>
+                    <span class="key-badge" :class="'key-badge--' + row.state">{{ keyStateLabel(row) }}</span>
+                    <div class="key-pool__row-actions">
+                      <button class="key-chip" @click="startKeyEdit(row)">编辑</button>
+                      <button class="key-chip key-chip--danger" @click="removeKeyRow(provider, row)">删除</button>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              <p v-else class="key-pool__empty">密钥池是空的，在下面粘贴 Key 添加。</p>
+              <div class="key-pool__add">
+                <textarea
+                  v-model="newKeyDraft[provider.name]"
+                  class="field-input key-pool__add-input"
+                  rows="2"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="粘贴 API Key，可一次粘贴多把（每行一个）"
+                ></textarea>
+                <button class="key-pool__add-btn" @click="addKeysToPool(provider)">加入密钥池</button>
+              </div>
+              <p v-if="pendingKeyHint(provider)" class="key-pool__pending">{{ pendingKeyHint(provider) }}</p>
             </div>
           </div>
         </div>
@@ -850,7 +896,7 @@ import type { MemoryItem, BrowserDirItem, UpdateInfo, UpdateCheckInfo, VersionBa
 import { errorMessage } from '@/utils/error'
 import PomeloIcon from '@/components/PomeloIcon.vue'
 import { useRouter } from 'vue-router'
-import { useSettingsStore } from '@/stores/settings'
+import { useSettingsStore, type ProviderConfig } from '@/stores/settings'
 import { useProjectStore } from '@/stores/project'
 import { useChatStore } from '@/stores/chat'
 import { toast, inputDialog, confirmDialog } from '@/utils/dialog'
@@ -1271,6 +1317,167 @@ async function loadProviderSelfCheck() {
 // 测试连接
 const testing = ref(false)
 const connectionResult = ref<{ type: 'success' | 'error'; message: string } | null>(null)
+
+// ------------------------------------------------------------------ 密钥池（多 Key 轮换）
+interface PoolRow {
+  uid: string
+  kind: 'saved' | 'new'
+  index?: number
+  newIndex?: number
+  masked: string
+  state: string
+  cooldownSeconds?: number
+  draftValue?: string
+  order: number
+}
+const editingKeySlot = ref('')
+const editingKeyValue = ref('')
+const newKeyDraft = reactive<Record<string, string>>({})
+
+/** 本地脱敏（和后台同一规则），待保存的新 Key 也不在界面上显示明文 */
+function localMaskKey(k: string): string {
+  const s = (k || '').trim()
+  if (!s) return ''
+  if (s.length <= 8) return '…' + s.slice(-2)
+  if (s.length <= 12) return s.slice(0, 2) + '…' + s.slice(-4)
+  return s.slice(0, 4) + '…' + s.slice(-4)
+}
+
+/** 把「后端已保存的池 + 本次编辑暂存」合成界面上的行列表 */
+function poolRows(p: ProviderConfig): PoolRow[] {
+  const saved = Array.isArray(p.keys) ? p.keys : []
+  const removed = new Set(p.removedKeys || [])
+  const rows: PoolRow[] = []
+  saved.forEach((k, i) => {
+    if (removed.has(i)) return
+    const edit = (p.keyEdits?.[i] || '').trim()
+    rows.push({
+      uid: `saved-${i}`,
+      kind: 'saved',
+      index: i,
+      masked: edit ? localMaskKey(edit) : (k.masked || '已保存密钥'),
+      state: edit ? 'pending' : (k.state || 'ok'),
+      cooldownSeconds: edit ? 0 : (k.cooldown_seconds || 0),
+      draftValue: edit || undefined,
+      order: rows.length + 1,
+    })
+  })
+  ;(p.newKeys || []).forEach((k, n) => {
+    rows.push({
+      uid: `new-${n}`,
+      kind: 'new',
+      newIndex: n,
+      masked: localMaskKey(k),
+      state: 'pending',
+      draftValue: k,
+      order: rows.length + 1,
+    })
+  })
+  return rows
+}
+
+function keyStateLabel(row: PoolRow): string {
+  switch (row.state) {
+    case 'cooling': {
+      const s = Math.max(0, Math.round(row.cooldownSeconds || 0))
+      if (s >= 3600) return `冷却中 ${Math.ceil(s / 3600)}h`
+      if (s >= 60) return `冷却中 ${Math.ceil(s / 60)}min`
+      return s > 0 ? `冷却中 ${s}s` : '冷却中'
+    }
+    case 'auth_failed': return '已失效'
+    case 'error': return '异常'
+    case 'pending': return '待保存'
+    default: return '正常'
+  }
+}
+
+function keyPoolSummary(p: ProviderConfig): string {
+  const rows = poolRows(p)
+  if (!rows.length) return '未配置'
+  const pending = rows.filter(r => r.state === 'pending').length
+  const bad = rows.filter(r => r.state === 'auth_failed' || r.state === 'error').length
+  const cooling = rows.filter(r => r.state === 'cooling').length
+  const ok = rows.length - pending - bad - cooling
+  const parts = [`共 ${rows.length} 把`]
+  if (ok) parts.push(`${ok} 正常`)
+  if (cooling) parts.push(`${cooling} 冷却中`)
+  if (bad) parts.push(`${bad} 失效`)
+  if (pending) parts.push(`${pending} 待保存`)
+  return parts.join(' · ')
+}
+
+function pendingKeyHint(p: ProviderConfig): string {
+  const dirty = !!(p.keyEdits && Object.keys(p.keyEdits).length)
+    || !!(p.newKeys && p.newKeys.length)
+    || !!(p.removedKeys && p.removedKeys.length)
+  return dirty ? '密钥池有改动还没保存，点下方「保存配置」后生效。' : ''
+}
+
+function startKeyEdit(row: PoolRow) {
+  editingKeySlot.value = row.uid
+  editingKeyValue.value = row.draftValue || ''
+}
+
+function commitKeyEdit(p: ProviderConfig, row: PoolRow) {
+  const val = editingKeyValue.value.trim()
+  if (row.kind === 'saved' && row.index != null) {
+    const edits = { ...(p.keyEdits || {}) }
+    if (val) edits[row.index] = val
+    else delete edits[row.index] // 留空 = 放弃这次替换，保留原来那把
+    p.keyEdits = Object.keys(edits).length ? edits : undefined
+  } else if (row.kind === 'new' && row.newIndex != null) {
+    const added = [...(p.newKeys || [])]
+    if (val) added[row.newIndex] = val
+    else added.splice(row.newIndex, 1)
+    p.newKeys = added.length ? added : undefined
+  }
+  editingKeySlot.value = ''
+  editingKeyValue.value = ''
+}
+
+function removeKeyRow(p: ProviderConfig, row: PoolRow) {
+  if (row.kind === 'saved' && row.index != null) {
+    const edits = { ...(p.keyEdits || {}) }
+    delete edits[row.index]
+    p.keyEdits = Object.keys(edits).length ? edits : undefined
+    p.removedKeys = Array.from(new Set([...(p.removedKeys || []), row.index]))
+  } else if (row.kind === 'new' && row.newIndex != null) {
+    const added = [...(p.newKeys || [])]
+    added.splice(row.newIndex, 1)
+    p.newKeys = added.length ? added : undefined
+  }
+  if (editingKeySlot.value === row.uid) editingKeySlot.value = ''
+}
+
+function addKeysToPool(p: ProviderConfig) {
+  const raw = (newKeyDraft[p.name] || '').trim()
+  if (!raw) {
+    showToast('error', '请先粘贴 API Key')
+    return
+  }
+  const parts = raw.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
+  const existing = new Set([...(p.newKeys || []), ...Object.values(p.keyEdits || {})].map(s => s.trim()))
+  const add: string[] = []
+  for (const k of parts) {
+    if (!existing.has(k)) {
+      add.push(k)
+      existing.add(k)
+    }
+  }
+  if (!add.length) {
+    showToast('error', '这些 Key 已经在待保存列表里了')
+    return
+  }
+  p.newKeys = [...(p.newKeys || []), ...add]
+  newKeyDraft[p.name] = ''
+  showToast('success', `已加入密钥池 ${add.length} 把，点「保存配置」生效`)
+}
+
+function failStateLabel(state: string): string {
+  if (state === 'auth_failed') return 'Key 已失效'
+  if (state === 'cooling') return '被限流'
+  return '连接异常'
+}
 const connectUrl = ref('')
 const showConnectQR = ref(false)
 
@@ -1329,16 +1536,45 @@ async function testConnection() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider: providerName,
+        // 不传单个 Key 时，后端会把已保存密钥池里的每一把都测一遍并返回结果
         api_key: cfg.apiKey || undefined,
         base_url: cfg.baseUrl || undefined,
         model: cfg.model || undefined,
       }),
     })
     const data = await res.json().catch(() => ({}))
-    if (res.ok) {
-      connectionResult.value = { type: 'success', message: `模型可用 - ${data.response || 'OK'}` }
+    const keyResults: Array<{ index: number; masked: string; ok: boolean; state: string; error?: string }> =
+      Array.isArray(data.keys) ? data.keys : []
+    // 把每把 Key 的测试结果同步回密钥池框的状态
+    if (res.ok && cfg.keys && keyResults.length) {
+      cfg.keys = cfg.keys.map((k, i) => {
+        const r = keyResults.find(x => x.index === i)
+        if (!r) return k
+        return { ...k, masked: r.masked || k.masked, state: r.ok ? 'ok' : (r.state || 'error'), cooldown_seconds: 0 }
+      })
+    }
+    if (res.ok && data.status) {
+      if (data.status === 'ok') {
+        const n = Number(data.key_count || keyResults.length || 1)
+        const suffix = n > 1 ? `（密钥池 ${n} 把 Key 全部正常）` : ''
+        connectionResult.value = { type: 'success', message: `模型可用${suffix} - ${data.response || 'OK'}` }
+      } else if (data.status === 'partial') {
+        connectionResult.value = {
+          type: 'error',
+          message: `部分可用 - ${data.ok_count}/${data.key_count} 把 Key 正常，失效的已在密钥池标出`,
+        }
+      } else {
+        const failed = keyResults.find(r => !r.ok)
+        const why = failed
+          ? `（${failed.masked || 'Key'}：${failStateLabel(failed.state)}${failed.error ? '，' + failed.error.slice(0, 80) : ''}）`
+          : ''
+        connectionResult.value = { type: 'error', message: `连接失败 - ${data.key_count || 1} 把 Key 均不可用${why}` }
+      }
+    } else if (!res.ok) {
+      const detail = typeof data.detail === 'string' ? data.detail : ('HTTP ' + res.status)
+      connectionResult.value = { type: 'error', message: `连接失败 - ${detail}` }
     } else {
-      connectionResult.value = { type: 'error', message: `连接失败 - ${data.detail || ('HTTP ' + res.status)}` }
+      connectionResult.value = { type: 'error', message: '连接失败 - 后端返回异常' }
     }
   } catch {
     connectionResult.value = { type: 'error', message: '无法连接到后端，请确认后端已启动' }
@@ -1924,6 +2160,195 @@ watch(currentPage, (page) => {
   flex-direction: column;
   gap: 16px;
   margin-top: 12px;
+}
+
+/* 密钥池（多 Key 轮换：显示 / 编辑 / 删除 / 添加） */
+.key-pool {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--pomelo-surface);
+  border: 1px solid var(--pomelo-border);
+  border-radius: var(--pomelo-radius-md);
+}
+.key-pool__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.key-pool__title {
+  font-size: var(--pomelo-fs-sm);
+  font-weight: 600;
+  color: var(--pomelo-text-secondary);
+}
+.key-pool__meta {
+  font-size: var(--pomelo-fs-xs);
+  color: var(--pomelo-text-tertiary);
+}
+.key-pool__hint {
+  margin: 0;
+  font-size: var(--pomelo-fs-xs);
+  color: var(--pomelo-text-tertiary);
+  line-height: 1.5;
+}
+.key-pool__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.key-pool__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--pomelo-surface-high);
+  border: 1px solid var(--pomelo-border);
+  border-radius: var(--pomelo-radius-sm);
+  flex-wrap: wrap;
+}
+.key-pool__row.is-auth_failed,
+.key-pool__row.is-error {
+  border-color: var(--pomelo-error);
+  background: var(--pomelo-error-container);
+}
+.key-pool__row.is-cooling {
+  border-color: var(--pomelo-warning);
+}
+.key-pool__row.is-pending {
+  border-style: dashed;
+  border-color: var(--pomelo-primary);
+}
+.key-pool__order {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--pomelo-primary-container);
+  color: var(--pomelo-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.key-pool__masked {
+  flex: 1;
+  min-width: 120px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--pomelo-fs-sm);
+  color: var(--pomelo-text);
+  letter-spacing: 0.5px;
+  word-break: break-all;
+}
+.key-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--pomelo-primary-container);
+  color: var(--pomelo-primary);
+  white-space: nowrap;
+}
+.key-badge--cooling {
+  background: rgba(255, 159, 10, 0.15);
+  color: var(--pomelo-warning);
+}
+.key-badge--auth_failed,
+.key-badge--error {
+  background: var(--pomelo-error-container);
+  color: var(--pomelo-error);
+}
+.key-badge--pending {
+  background: var(--pomelo-surface);
+  color: var(--pomelo-primary);
+  border: 1px dashed var(--pomelo-primary);
+}
+.key-pool__row-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.key-chip {
+  padding: 4px 10px;
+  border-radius: var(--pomelo-radius-sm);
+  border: 1px solid var(--pomelo-border);
+  background: var(--pomelo-surface);
+  color: var(--pomelo-text-secondary);
+  font-size: var(--pomelo-fs-xs);
+  cursor: pointer;
+  transition: var(--pomelo-transition);
+}
+.key-chip:hover {
+  border-color: var(--pomelo-primary);
+  color: var(--pomelo-primary);
+}
+.key-chip--primary {
+  background: var(--pomelo-primary);
+  border-color: var(--pomelo-primary);
+  color: #fff;
+}
+.key-chip--primary:hover {
+  color: #fff;
+  opacity: 0.9;
+}
+.key-chip--danger:hover {
+  border-color: var(--pomelo-error);
+  color: var(--pomelo-error);
+}
+.key-pool__edit-input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 10px;
+  min-height: 32px;
+}
+.key-pool__empty {
+  margin: 0;
+  padding: 10px;
+  text-align: center;
+  font-size: var(--pomelo-fs-xs);
+  color: var(--pomelo-text-tertiary);
+  border: 1px dashed var(--pomelo-border);
+  border-radius: var(--pomelo-radius-sm);
+}
+.key-pool__add {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.key-pool__add-input {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--pomelo-fs-sm);
+  line-height: 1.5;
+  min-height: 40px;
+  padding: 8px 10px;
+}
+.key-pool__add-btn {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border-radius: var(--pomelo-radius-md);
+  border: 1px solid var(--pomelo-primary);
+  background: var(--pomelo-primary-container);
+  color: var(--pomelo-primary);
+  font-size: var(--pomelo-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.key-pool__add-btn:hover {
+  background: var(--pomelo-primary);
+  color: #fff;
+}
+.key-pool__pending {
+  margin: 0;
+  font-size: var(--pomelo-fs-xs);
+  color: var(--pomelo-warning);
 }
 
 /* 表单行 */

@@ -12,6 +12,10 @@ hybrid_rules:
   vision: cloud
 
 # 云端 Provider
+# 密钥池：同一模型可配多把 Key（设置页「密钥池」里直接添加/编辑/删除，或手写 yaml）：
+#   api_key: "sk-第一把"
+#   api_keys: ["sk-第一把", "sk-第二把", "sk-第三把"]
+# 调用时多把轮换分摊限流；某把 401/403（失效）或 429（被限流）会自动跳过换下一把。
 cloud_providers:
   agnes:
     base_url: "https://api.agnes-ai.cn/v1"  # 国内站；国际站账号改成 https://apihub.agnes-ai.com/v1（Key 不通用）

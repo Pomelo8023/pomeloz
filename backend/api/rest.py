@@ -766,52 +766,96 @@ async def update_providers(req: ProviderUpdateRequest):
 class TestConnectionRequest(BaseModel):
     provider: str
     api_key: Optional[str] = None
+    api_keys: Optional[list] = None
     base_url: Optional[str] = None
     model: Optional[str] = None
 
 
 @router.post("/test-connection")
 async def test_connection(req: TestConnectionRequest):
-    """测试 Provider 连接；允许用设置页尚未保存的 Key/地址/模型做即时验证。"""
+    """测试 Provider 连接；允许用设置页尚未保存的 Key/地址/模型做即时验证。
+
+    密钥池里有多个 Key 时会逐个测（每个 Key 只发一条最小请求），返回每把 Key 的结果，
+    前端可以据此把失效的 Key 标红，而不是只有一句「连接失败」。
+    """
     cfg = registry.get_provider_config(req.provider)
     if not cfg and not (req.base_url and req.model):
         raise HTTPException(status_code=404, detail=f"Provider {req.provider} 未配置")
 
-    api_key = (req.api_key or "").strip() or registry._get_api_key(cfg)
+    from backend.llm.openai_compat import OpenAICompatClient, mask_api_key
+    from backend.llm.registry import _normalize_base_url, clean_api_keys
+
+    # 待测试的 Key 池：显式传入 > 已保存的池
+    if req.api_keys is not None:
+        pool = clean_api_keys(req.api_keys)
+        if not pool and req.api_key:
+            pool = clean_api_keys([req.api_key])
+    elif req.api_key and req.api_key.strip():
+        pool = clean_api_keys([req.api_key])
+    else:
+        pool = registry._get_api_keys(cfg) if cfg else []
+    if not pool and req.provider in ("ollama", "ollama_vision"):
+        pool = ["ollama"]  # 本地模型不需要 Key，占位走同一套流程
+
     base_url = (req.base_url or cfg.get("base_url") or "").strip()
-    from backend.llm.registry import _normalize_base_url
     base_url = _normalize_base_url(base_url)
     model = (req.model or cfg.get("model") or "").strip()
-    if not api_key and req.provider not in ("ollama", "ollama_vision"):
+    if not pool:
         raise HTTPException(status_code=400, detail="缺少 API Key")
     if not base_url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Base URL 必须是以 http:// 或 https:// 开头")
     if not model:
         raise HTTPException(status_code=400, detail="缺少模型名")
 
-    from backend.llm.openai_compat import OpenAICompatClient
-    client = OpenAICompatClient(
-        provider_name=req.provider,
-        base_url=base_url,
-        model=model,
-        api_key=api_key or "ollama",
-        max_tokens=16,
-        supports_tools=cfg.get("supports_tools", True),
-        supports_vision=cfg.get("supports_vision", False),
-        thinking_mode=cfg.get("thinking_mode", False),
-    )
-    try:
-        response = await client.chat(
-            messages=[{"role": "user", "content": "回复 'pong'"}],
-            max_tokens=10,
+    results: list[dict] = []
+    first_response: Optional[str] = None
+    for i, key in enumerate(pool):
+        client = OpenAICompatClient(
+            provider_name=req.provider,
+            base_url=base_url,
+            model=model,
+            api_key=key,
+            max_tokens=16,
+            supports_tools=cfg.get("supports_tools", True),
+            supports_vision=cfg.get("supports_vision", False),
+            thinking_mode=cfg.get("thinking_mode", False),
         )
-        return {
-            "status": "ok",
-            "provider": req.provider,
-            "model": model,
-            "base_url": base_url,
-            "response": response[:50],
-        }
-    except Exception as e:
-        msg = str(e) or e.__class__.__name__
-        raise HTTPException(status_code=502, detail=f"连接失败: {msg[:240]}")
+        try:
+            response = await client.chat(
+                messages=[{"role": "user", "content": "回复 'pong'"}],
+                max_tokens=10,
+            )
+            results.append({"index": i, "masked": mask_api_key(key), "ok": True, "state": "ok", "error": ""})
+            if first_response is None:
+                first_response = response[:50]
+        except Exception as e:
+            status_code = getattr(e, "status_code", None)
+            msg = str(e) or e.__class__.__name__
+            if status_code in (401, 403) or getattr(e, "auth_error", False):
+                state = "auth_failed"
+            elif status_code == 429:
+                state = "cooling"
+            else:
+                state = "error"
+            results.append({
+                "index": i,
+                "masked": mask_api_key(key),
+                "ok": False,
+                "state": state,
+                "error": msg[:160],
+            })
+        finally:
+            await client.aclose()
+
+    ok_count = sum(1 for r in results if r["ok"])
+    overall = "ok" if ok_count == len(results) else ("partial" if ok_count else "failed")
+    return {
+        "status": overall,
+        "provider": req.provider,
+        "model": model,
+        "base_url": base_url,
+        "response": first_response or "",
+        "key_count": len(results),
+        "ok_count": ok_count,
+        "keys": results,
+    }

@@ -1,6 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+export interface ProviderKeyInfo {
+  /** 脱敏后的 Key（如 sk-U…KI49），后端永远不返回明文 */
+  masked: string
+  /** 运行状态：ok 正常 / cooling 限流冷却中 / auth_failed 已失效 / error 异常 */
+  state?: string
+  cooldown_seconds?: number
+}
+
 export interface ProviderConfig {
   name: string
   baseUrl: string
@@ -9,6 +17,34 @@ export interface ProviderConfig {
   enabled: boolean
   /** 后端是否已保存该模型的密钥（真实密钥只留在后端，不进 localStorage） */
   hasApiKey?: boolean
+  /** 后端密钥池：按保存顺序排列（脱敏 + 状态） */
+  keys?: ProviderKeyInfo[]
+  keyCount?: number
+  /** 本次编辑暂存：替换旧池第 i 把 Key 的新明文（只放内存，不落 localStorage） */
+  keyEdits?: Record<number, string>
+  /** 本次编辑暂存：新增待保存的 Key 明文（只放内存） */
+  newKeys?: string[]
+  /** 本次编辑暂存：要删除的旧池下标 */
+  removedKeys?: number[]
+}
+
+/** 把密钥池编辑结果写成后端认识的有序 keyPlan：
+ *  数字 = 沿用旧池该下标的 Key；字符串 = 新的明文 Key。没改动过返回 undefined。 */
+export function buildKeyPlan(p: ProviderConfig): Array<string | number> | undefined {
+  const saved = Array.isArray(p.keys) ? p.keys : []
+  const removed = new Set(p.removedKeys || [])
+  const edits = p.keyEdits || {}
+  const added = (p.newKeys || []).map(k => (k || '').trim()).filter(Boolean)
+  const touched = saved.length > 0 || removed.size > 0 || Object.keys(edits).length > 0 || added.length > 0
+  if (!touched) return undefined
+  const plan: Array<string | number> = []
+  saved.forEach((_, i) => {
+    if (removed.has(i)) return
+    const edit = (edits[i] || '').trim()
+    plan.push(edit || i)
+  })
+  for (const k of added) plan.push(k)
+  return plan
 }
 
   /** Tauri 打包后窗口停在 http://tauri.localhost，它既不是 localhost 也不是 127.0.0.1，
@@ -101,11 +137,19 @@ const backendUrl = ref('')
     return fetch(`${backendUrl.value}${fullPath}`, { ...options, headers })
   }
 
-  /** 以后端配置为准同步模型元数据（baseUrl/model/enabled/hasApiKey），绝不回传/覆盖密钥 */
-  function applyServerProviders(serverList: Array<{ name?: string; model?: string; base_url?: string; has_api_key?: boolean; enabled?: boolean }>, current?: string) {
+  /** 以后端配置为准同步模型元数据（baseUrl/model/enabled/hasApiKey/密钥池），绝不回传/覆盖密钥 */
+  function applyServerProviders(
+    serverList: Array<{ name?: string; model?: string; base_url?: string; has_api_key?: boolean; enabled?: boolean; keys?: ProviderKeyInfo[]; key_count?: number }>,
+    current?: string,
+  ) {
     if (!Array.isArray(serverList)) return
+    const cleanKeys = (sp: { keys?: ProviderKeyInfo[] }): ProviderKeyInfo[] =>
+      Array.isArray(sp.keys)
+        ? sp.keys.map(k => ({ masked: String(k?.masked || ''), state: String(k?.state || 'ok'), cooldown_seconds: Number(k?.cooldown_seconds || 0) }))
+        : []
     for (const sp of serverList) {
       if (!sp?.name) continue
+      const keys = cleanKeys(sp)
       const idx = providers.value.findIndex(p => p.name === sp.name)
       if (idx >= 0) {
         const local = providers.value[idx]
@@ -115,6 +159,12 @@ const backendUrl = ref('')
           model: sp.model || local.model,
           enabled: !!sp.enabled,
           hasApiKey: !!sp.has_api_key,
+          keys,
+          keyCount: typeof sp.key_count === 'number' ? sp.key_count : keys.length,
+          // 以后端为准刷新后，清掉本次编辑暂存（已保存或已放弃）
+          keyEdits: undefined,
+          newKeys: undefined,
+          removedKeys: undefined,
         }
       } else {
         providers.value.push({
@@ -124,6 +174,8 @@ const backendUrl = ref('')
           apiKey: '',
           enabled: !!sp.enabled,
           hasApiKey: !!sp.has_api_key,
+          keys,
+          keyCount: typeof sp.key_count === 'number' ? sp.key_count : keys.length,
         })
       }
     }
@@ -203,7 +255,14 @@ const backendUrl = ref('')
   async function saveSettings(options: { syncProviders?: boolean } = {}): Promise<boolean> {
     let ok = true
     // 密钥只存后端，不落 localStorage（主题切换/自动保存也不会把 key 写进浏览器存储或误覆盖后端配置）
-    const safeProviders = providers.value.map(p => ({ ...p, apiKey: '' }))
+    const safeProviders = providers.value.map(p => ({
+      name: p.name,
+      baseUrl: p.baseUrl,
+      model: p.model,
+      apiKey: '',
+      enabled: p.enabled,
+      hasApiKey: !!p.hasApiKey,
+    }))
     const settingsData = {
       darkMode: darkMode.value,
       backendUrl: backendUrl.value,
@@ -232,8 +291,20 @@ const backendUrl = ref('')
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            // 空 apiKey 不发，后端保留旧密钥；有值才代表用户改了密钥
-            providers: providers.value.map(p => (p.apiKey ? p : { ...p, apiKey: '' })),
+            // 密钥池：keyPlan 里数字=沿用后端旧 Key，字符串=新增/替换的明文；
+            // 没动过密钥池就不传（后端保留原池）。兼容旧字段 apiKey。
+            providers: providers.value.map(p => {
+              const plan = buildKeyPlan(p)
+              const base = {
+                name: p.name,
+                baseUrl: p.baseUrl,
+                model: p.model,
+                enabled: p.enabled,
+                hasApiKey: !!p.hasApiKey,
+                apiKey: p.apiKey || '',
+              }
+              return plan !== undefined ? { ...base, keyPlan: plan } : base
+            }),
             mode: mode.value,
           }),
         })
@@ -296,7 +367,15 @@ const backendUrl = ref('')
         if (Array.isArray(data.providers)) {
           // 以用户保存的为准，但补齐内置 Provider（老版本 localStorage 里没有 glm4v，
           // 保存时会把后端的视觉模型整体覆盖掉）
-          const saved: ProviderConfig[] = data.providers.map((p: ProviderConfig) => ({ ...p, apiKey: '' }))
+          const saved: ProviderConfig[] = data.providers.map((p: ProviderConfig) => ({
+            ...p,
+            apiKey: '',
+            // 暂存编辑与旧状态不落盘，等后端同步回来
+            keyEdits: undefined,
+            newKeys: undefined,
+            removedKeys: undefined,
+            keys: undefined,
+          }))
           const names = new Set(saved.map(p => p.name))
           const merged = [...saved]
           for (const p of providers.value) {

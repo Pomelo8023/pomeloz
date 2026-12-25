@@ -12,6 +12,18 @@ from backend.llm.base import LLMClient
 logger = logging.getLogger(__name__)
 
 
+def mask_api_key(key: str) -> str:
+    """给前端看的脱敏 Key：保留前 4 位与后 4 位（短 Key 只留尾巴），任何地方都不返回明文。"""
+    k = (key or "").strip()
+    if not k:
+        return ""
+    if len(k) <= 8:
+        return "…" + k[-2:]
+    if len(k) <= 12:
+        return k[:2] + "…" + k[-4:]
+    return f"{k[:4]}…{k[-4:]}"
+
+
 class OpenAICompatClient(LLMClient):
     """OpenAI 兼容 API 客户端 - 支持密钥池多容灾"""
 
@@ -40,18 +52,31 @@ class OpenAICompatClient(LLMClient):
         self.extra = kwargs
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0))
 
-        # 密钥池多容灾
-        self.api_keys = api_keys if api_keys else [api_key]
+        # 密钥池多容灾：api_keys 优先（清洗、去重、保序），没给就退回单个 api_key
+        cleaned: list[str] = []
+        for raw in list(api_keys or []):
+            if isinstance(raw, str):
+                k = raw.strip()
+                if k and k not in cleaned:
+                    cleaned.append(k)
+        single = (api_key or "").strip() if isinstance(api_key, str) else ""
+        if not cleaned:
+            # 老配置只有单个 api_key / ollama 占位符
+            cleaned = [single or api_key]
+        self.api_keys = cleaned
+        self.api_key = cleaned[0]
         self._current_key_idx = 0
         self._key_failures = {k: 0 for k in self.api_keys}
         self._key_cooldown_until = {k: 0.0 for k in self.api_keys}
+        # 因 401/403 被打入长冷却的 Key（用于区分「Key 失效」与「限流冷却」）
+        self._key_auth_dead: set[str] = set()
         self._max_failures = 3
         self._cooldown_sec = 60
 
-        # 令牌桶限流
+        # 令牌桶限流：每个 Key 独立计时（多把 Key 时各自按 rpm 放行，分摊限流）
         self._min_interval = 60.0 / max(rpm, 1)
-        self._last_request_time = 0.0
-        self._rate_lock = asyncio.Lock()
+        self._last_request_time: dict[str, float] = {k: 0.0 for k in self.api_keys}
+        self._rate_locks: dict[str, asyncio.Lock] = {k: asyncio.Lock() for k in self.api_keys}
 
     @property
     def provider_name(self) -> str:
@@ -75,23 +100,28 @@ class OpenAICompatClient(LLMClient):
             "Content-Type": "application/json",
         }
 
-    def _pick_key(self) -> str:
-        """选一个可用的 key，跳过冷却中的"""
+    def _pick_key(self) -> Optional[str]:
+        """选一个不在冷却里的 key（按当前指针轮询）；全部冷却时返回 None。
+
+        以前全冷却时会挑「最早恢复」的那个立刻再打一次，明知会 429 还白耗一次请求；
+        现在直接返回 None，由调用方抛错（带重试时间）交给上层决定等还是停。
+        """
         now = time.time()
         for i in range(len(self.api_keys)):
             idx = (self._current_key_idx + i) % len(self.api_keys)
             k = self.api_keys[idx]
-            if now >= self._key_cooldown_until[k]:
+            if now >= self._key_cooldown_until.get(k, 0.0):
                 self._current_key_idx = idx
                 return k
-        # 都在冷却：挑最早恢复的那个（而不是固定第一个，避免死磕刚被限流的 key）
-        k = min(self.api_keys, key=lambda x: self._key_cooldown_until.get(x, 0.0))
-        self._current_key_idx = self.api_keys.index(k)
-        return k
+        return None
 
     def _on_key_success(self, key: str):
         self._key_failures[key] = 0
         self._key_cooldown_until[key] = 0.0
+        self._key_auth_dead.discard(key)
+        # 成功后指针挪到下一把：多把健康 Key 轮换分摊限流（单 Key 时原地不动）
+        if len(self.api_keys) > 1 and key in self.api_keys:
+            self._current_key_idx = (self.api_keys.index(key) + 1) % len(self.api_keys)
 
     def _on_key_failure(self, key: str, err: Optional[BaseException] = None):
         self._key_failures[key] = self._key_failures.get(key, 0) + 1
@@ -104,7 +134,8 @@ class OpenAICompatClient(LLMClient):
             # Key 无效：直接长冷却，不要拿坏 Key 反复试错
             self._key_cooldown_until[key] = now + 3600
             self._key_failures[key] = 0
-            logger.warning(f"Key 鉴权失败，进入 1 小时冷却: ...{key[-6:]}")
+            self._key_auth_dead.add(key)
+            logger.warning(f"Key 鉴权失败，进入 1 小时冷却: {mask_api_key(key)}")
             return
         if status == 429:
             # 优先按服务端给的恢复时间冷却（Retry-After 或 "Try again after HH:MM:SS"）
@@ -120,23 +151,75 @@ class OpenAICompatClient(LLMClient):
                 self._key_cooldown_until[key] = until
                 self._key_failures[key] = 0
                 logger.warning(
-                    f"Key 被限流，冷却到 {time.strftime('%H:%M:%S', time.localtime(until))}: ...{key[-6:]}"
+                    f"Key 被限流，冷却到 {time.strftime('%H:%M:%S', time.localtime(until))}: {mask_api_key(key)}"
                 )
                 return
         if self._key_failures[key] >= self._max_failures:
             self._key_cooldown_until[key] = now + self._cooldown_sec
             self._key_failures[key] = 0
-            logger.warning(f"Key 进入冷却 {self._cooldown_sec}s: ...{key[-6:]}")
+            logger.warning(f"Key 进入冷却 {self._cooldown_sec}s: {mask_api_key(key)}")
 
-    async def _acquire(self):
-        """令牌桶：保证请求间隔不小于 min_interval"""
-        async with self._rate_lock:
+    async def _acquire(self, key: Optional[str] = None):
+        """令牌桶：按 Key 独立限速，保证同一把 Key 的请求间隔不小于 min_interval"""
+        k = key if key in self._rate_locks else (key or self.api_keys[0])
+        lock = self._rate_locks.setdefault(k, asyncio.Lock())
+        async with lock:
             now = time.monotonic()
-            wait = self._min_interval - (now - self._last_request_time)
+            last = self._last_request_time.get(k, 0.0)
+            wait = self._min_interval - (now - last)
             if wait > 0:
-                logger.debug(f"RPM 限流：等待 {wait:.1f}s")
+                logger.debug(f"RPM 限流({mask_api_key(k)})：等待 {wait:.1f}s")
                 await asyncio.sleep(wait)
-            self._last_request_time = time.monotonic()
+            self._last_request_time[k] = time.monotonic()
+
+    def key_pool_status(self, now: Optional[float] = None) -> list[dict]:
+        """密钥池运行状态（给前端展示：脱敏 Key + 正常/冷却中/已失效）"""
+        now = time.time() if now is None else now
+        out: list[dict] = []
+        for i, k in enumerate(self.api_keys):
+            until = self._key_cooldown_until.get(k, 0.0) or 0.0
+            state = "ok"
+            remaining = 0
+            if until > now:
+                remaining = int(until - now)
+                state = "auth_failed" if k in self._key_auth_dead else "cooling"
+            out.append({
+                "index": i,
+                "masked": mask_api_key(k),
+                "state": state,
+                "cooldown_seconds": remaining,
+                "cooldown_until": until if state != "ok" else 0,
+            })
+        return out
+
+    def key_states_by_value(self) -> dict[str, dict]:
+        return {k: st for k, st in zip(self.api_keys, self.key_pool_status())}
+
+    def _all_cooling_error(self):
+        """所有 Key 都在冷却时构造错误：全是 Key 失效 → 401（提示改 Key）；否则 429（带最早恢复时间）。"""
+        from backend.llm.errors import LLMHTTPError
+        now = time.time()
+        pending = [(k, self._key_cooldown_until.get(k, 0.0)) for k in self.api_keys
+                   if (self._key_cooldown_until.get(k, 0.0) or 0.0) > now]
+        n = len(self.api_keys)
+        if pending and all(k in self._key_auth_dead for k, _ in pending):
+            return LLMHTTPError(
+                f"所有 API Key 均鉴权失败（共 {n} 个），请在设置页「密钥池」里替换或删除失效 Key",
+                status_code=401,
+                provider=self._provider_name,
+                model=self._model_name,
+                auth_error=True,
+            )
+        earliest = min((u for _, u in pending), default=now + self._cooldown_sec)
+        remaining = max(1.0, earliest - now)
+        return LLMHTTPError(
+            f"LLM HTTP 429 from {self._model_name}: 密钥池里 {n} 个 Key 均在限流冷却中，最早约 {int(remaining)} 秒后恢复",
+            status_code=429,
+            retry_after=remaining,
+            resume_at=earliest,
+            provider=self._provider_name,
+            model=self._model_name,
+        )
 
     def _effective_max_tokens(self, max_tokens: Optional[int]) -> int:
         mt = int(max_tokens or self.max_tokens or 8192)
@@ -229,10 +312,15 @@ class OpenAICompatClient(LLMClient):
         payload = self._build_payload(messages, tools, temperature, max_tokens, stream=True, thinking_mode=thinking_mode)
         url = f"{self.base_url}/chat/completions"
 
-        await self._acquire()
         last_err = None
         for attempt in range(len(self.api_keys)):
             key = self._pick_key()
+            if key is None:
+                # 所有 Key 都在冷却：不再空打请求，直接抛出带恢复时间的错误
+                if last_err is not None:
+                    raise last_err
+                raise self._all_cooling_error()
+            await self._acquire(key)
             try:
                 async with self._client.stream("POST", url, headers=self._get_headers(key), json=payload) as resp:
                     if resp.status_code >= 400:
@@ -259,6 +347,8 @@ class OpenAICompatClient(LLMClient):
                 self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
                 continue
+        if last_err is None or all(k in self._key_auth_dead for k in self.api_keys):
+            raise self._all_cooling_error()
         raise last_err
 
     async def chat(
@@ -283,10 +373,14 @@ class OpenAICompatClient(LLMClient):
         payload = self._build_payload(messages, tools, temperature, stream=False, thinking_mode=thinking_mode)
         url = f"{self.base_url}/chat/completions"
 
-        await self._acquire()
         last_err = None
         for attempt in range(len(self.api_keys)):
             key = self._pick_key()
+            if key is None:
+                if last_err is not None:
+                    raise last_err
+                raise self._all_cooling_error()
+            await self._acquire(key)
             try:
                 resp = await self._client.post(url, headers=self._get_headers(key), json=payload)
                 if resp.status_code >= 400:
@@ -308,6 +402,8 @@ class OpenAICompatClient(LLMClient):
                 self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
                 continue
+        if last_err is None or all(k in self._key_auth_dead for k in self.api_keys):
+            raise self._all_cooling_error()
         raise last_err
 
     async def chat_with_tools_stream(
@@ -323,10 +419,14 @@ class OpenAICompatClient(LLMClient):
         payload = self._build_payload(messages, tools, temperature, stream=True, thinking_mode=thinking_mode)
         url = f"{self.base_url}/chat/completions"
 
-        await self._acquire()
         last_err = None
         for attempt in range(len(self.api_keys)):
             key = self._pick_key()
+            if key is None:
+                if last_err is not None:
+                    raise last_err
+                raise self._all_cooling_error()
+            await self._acquire(key)
             full_content = ""
             tool_calls_map = {}
             usage = {}
@@ -397,6 +497,8 @@ class OpenAICompatClient(LLMClient):
                 self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
                 continue
+        if last_err is None or all(k in self._key_auth_dead for k in self.api_keys):
+            raise self._all_cooling_error()
         raise last_err
 
     async def aclose(self):
