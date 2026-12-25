@@ -134,14 +134,26 @@ def test_update_task_plan_requires_research_first_then_saves_progress(tmp_path):
     assert "调研" in txt and "list_dir" in txt
     assert "task_plan" not in a.task.verification
 
-    # 做过一步 list_dir 调研后 → 允许保存
+    # 做过一步 list_dir 调研后：还差「参考寻源」→ 仍打回，并提示 search_references
     a.task.messages.append({"role": "assistant", "content": None, "tool_calls": [
         {"id": "c0", "type": "function", "function": {"name": "list_dir", "arguments": "{}"}}]})
     txt = R(a._tool_update_task_plan(tasks=tasks, research="目录为空，从零开始；参考经典纵版射击玩法，开局 1 秒内出怪"))
+    assert "search_references" in txt and "寻源" in txt
+    assert "task_plan" not in a.task.verification
+
+    # 调过一次 search_references（无论返回与否都算尝试）→ 但 research 为空仍打回
+    a.task.messages.append({"role": "assistant", "content": None, "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "search_references", "arguments": "{\"query\": \"飞机大战\"}"}}]})
+    txt = R(a._tool_update_task_plan(tasks=tasks, research=""))
+    assert "research 不能为空" in txt
+    assert "task_plan" not in a.task.verification
+
+    # 补齐 research（写清参考来源/采纳点/放弃点）→ 允许保存
+    txt = R(a._tool_update_task_plan(tasks=tasks, research="参考 classic-shooter（MIT，仅参考）：采纳开局 1 秒内出怪、掉落；放弃复杂关卡；从零实现"))
     assert "任务清单已保存" in txt or "已完成 0/4" in txt
     assert "还有 4 项未完成" in txt and "敌机开局 1 秒内刷出" in txt
     plan = a.task.verification["task_plan"]
-    assert len(plan["items"]) == 4 and "参考经典纵版射击" in plan["research"]
+    assert len(plan["items"]) == 4 and "classic-shooter" in plan["research"]
     assert a._plan_first_precheck("write_file", {"path": "index.html"}) is None
 
     # 完成 2 项后更新（不重复传 research 也保留原调研记录）
@@ -149,7 +161,7 @@ def test_update_task_plan_requires_research_first_then_saves_progress(tmp_path):
     tasks[1]["status"] = "done"
     txt = R(a._tool_update_task_plan(tasks=tasks))
     assert "已完成 2/4" in txt and "还有 2 项未完成" in txt
-    assert a.task.verification["task_plan"]["research"].startswith("目录为空")
+    assert a.task.verification["task_plan"]["research"].startswith("参考 classic-shooter")
     assert a.task.verification["task_plan"]["version"] == 2
 
     # 全部完成

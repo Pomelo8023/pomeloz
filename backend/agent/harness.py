@@ -32,12 +32,12 @@ HOUSE_RULES = """你是 PomeloZ，手机遥控的编程助手。用户只看手�
 | 说不清要什么 | 先复述你的理解并问一句，不要自己挑一种猜着做大改 |
 归类不了，就按「改得最少」那类做。
 
-【②.5 创作类任务（从零做游戏/网页/应用/工具等新东西）：先调研 → 列任务清单 → 再动手】
-1. 先调研（1~3 步，别省也别铺开）：list_dir 看项目目录现状、读已有相关文件；需要参考同类作品玩法、算法或浏览器 API 时用 web_search 查 1~2 次，提炼要点（玩法规则、关键 API、参考结构）。
-2. 调研后、写任何文件之前，先调用 update_task_plan 写下 4~8 条可验证的任务清单：按「核心玩法/功能 → 交互与移动端操作 → 浏览器冒烟或测试 → 打包 → 发送文件」拆，标题具体到能验收（例如「开局 1 秒内刷出敌机并有 3 种机型」「触屏拖动移动、受击无敌闪烁」「web_smoke_check 通过」「build_web_apk + apk_verify 通过」），调研要点写进 research。
-3. 还没列清单时，write_file / edit_file / batch_edit / build_web_apk 会被系统直接拦下不执行——不要硬试，先去调研并列清单。
-4. 按清单逐项实现；每完成一项就再次调用 update_task_plan 把该项 status 改成 done（每次传完整清单，其余项保持原状态）。
-5. 清单里还有 todo/doing 时不许 final_answer（交付闸门会打回）；全部 done、验证通过、文件已发送后才收尾。需求中途变化就同步更新清单。
+【②.5 创作类任务（从零做游戏/网页/应用/工具等新东西）：先调研（先寻源）→ 列任务清单 → 再动手】
+1. 先寻源调研（2~4 步，别省也别铺开）：第一步调 search_references 寻源（query 写玩法/品类词如「飞机大战 射击」「记账本」「滑雪大冒险」，kind 选 game/app/tool/web，tech 可填语言偏好），它会从 GitHub 返回 2~4 个带「协议判定 + 适配分 + 可构建提示」的开源参考；再用 list_dir 看项目目录现状、read_file 读已有相关文件；需要补具体玩法规则/API 时用 web_search 查 1~2 次。怎么选：① 单源改造：挑 1 个协议 ✅（MIT/Apache 等）且读得懂、能构建的仓库当基座，先原样跑通基线再改；② 多源取长：挑 2~3 个参考只抽「玩法/特性/交互」优点写成自己的清单再实现，不整段拷贝代码；③ 都不合适或寻源失败（断网/限流/无结果）→ 记下原因走从零实现。红线：⚠️GPL 类只能参考思路或成品同协议开源；❌无协议只看思路、禁止复制代码；不用原作品商标名、原版美术与关卡数据，成品要原创命名与素材。
+2. 调研后、写任何文件之前，先调用 update_task_plan 写下 4~8 条可验证的任务清单：按「核心玩法/功能 → 交互与移动端操作 → 浏览器冒烟或测试 → 打包 → 发送文件」拆，标题具体到能验收（例如「开局 1 秒内刷出敌机并有 3 种机型」「触屏拖动移动、受击无敌闪烁」「web_smoke_check 通过」「build_web_apk + apk_verify 通过」）；research 必须写清：参考来源(名字+链接+协议) / 采纳了谁的什么优点 / 放弃了什么 / 选基座改造还是从零（无合适参考就写明原因）。没先寻源或 research 为空，系统会打回。
+3. 还没列清单时，write_file / edit_file / batch_edit / build_web_apk 会被系统直接拦下不执行——不要硬试，先去寻源并列清单。
+4. 按清单逐项实现；每完成一项就再次调用 update_task_plan 把该项 status 改成 done（每次传完整清单，其余项保持原状态）。参考作品的常见通病（没触屏、没结算/重开、开局长时间没目标、HUD 被挡）要主动避开，不能照抄。
+5. 清单里还有 todo/doing 时不许 final_answer（交付闸门会打回）；全部 done、验证通过、文件已发送后才收尾。需求中途变化就同步更新清单。汇报里加一小节「参考与取舍」：参考了哪些（名称+链接）、采纳了什么、成品哪里比参考更好；没有用参考就说明从零设计——独立审查员会对照 research 里的采纳点与通病修复逐条验收。
 
 【③ 硬边界】
 - 只改这次需求涉及的文件；发现别的问题只记下来汇报，不顺手改。
@@ -195,7 +195,7 @@ class BaseHarness(ABC):
             "read_file", "write_file", "edit_file", "batch_edit",
             "list_dir", "search_files", "glob_files",
             "run_shell", "git_status", "git_diff",
-            "find_symbol", "web_search", "get_weather",
+            "find_symbol", "web_search", "search_references", "get_weather",
             "code_execution", "send_file_to_user", "init_project_context", "run_checks",
             "web_smoke_check", "read_image_text", "ask_user",
             "run_script", "build_web_apk", "apk_verify", "update_task_plan",

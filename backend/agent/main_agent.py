@@ -133,10 +133,20 @@ _CREATION_OBJS = (
     "软件", "系统", "demo", "原型", "插件", "脚本", "动画", "模拟器", "html", "小程序",
     "界面", "看板", "机器人", "计算器", "播放器", "编辑器", "助手", "坦克大战", "贪吃蛇",
     "飞机大战", "打砖块", "跑酷", "塔防", "消消乐", "扫雷", "数独",
+    # 「做一个滑雪大冒险」「写个记账本」这类只说作品名/品类、不带「游戏/工具」字样的说法
+    "大冒险", "冒险", "滑雪", "赛车", "拼图", "围棋", "五子棋", "象棋", "斗地主", "俄罗斯方块",
+    "连连看", "台球", "投篮", "弹球", "单词", "记事本", "记账本", "记账", "待办", "便签", "笔记",
+    "日历", "闹钟", "计时器", "相册", "投票", "问卷", "抽奖", "转盘", "爬虫", "下载器", "转换器",
+    "生成器", "可视化", "数据看板", "图表", "小工具",
 )
 _CREATION_RE = _re.compile(
-    _CREATION_VERBS + r"(?:一个|一款|一张|一套|一份|个|款|套|份|张|下)?\s*[^的\s，。,.!?！？]{0,6}?"
-    + "(?:" + "|".join(_CREATION_OBJS) + ")",
+    "(?:"
+    + _CREATION_VERBS + r"(?:一个|一款|一张|一套|一份|个|款|套|份|张|下)?\s*[^的\s，。,.!?！？]{0,6}?"
+    + "(?:" + "|".join(_CREATION_OBJS) + ")"
+    # 「做一个像滑雪大冒险那样的游戏」：带「像…那样」的仿作说法
+    + "|" + _CREATION_VERBS + r"(?:一个|一款)?像[^，。,.!?！？的\s]{1,14}(?:那样|一样)?的?(?:"
+    + "|".join(_CREATION_OBJS) + ")"
+    + ")",
     _re.I,
 )
 # 要求「先调研 → 列清单 → 再动手」的创作类任务判定；命中这些词的算维修/审查，不算创作
@@ -148,8 +158,10 @@ _CREATION_EXCLUDE = (
 _CREATION_EXCLUDE_BEFORE = ("优化", "修改", "改造", "改进", "重构", "完善", "调整", "增强")
 _CREATION_QUESTION_WORDS = ("怎么", "如何", "为什么", "是不是", "能否", "有没有", "行不行", "哪里", "哪些")
 _CREATION_REQUEST_MARKERS = ("帮我", "帮忙", "请", "给我", "我想", "我要", "想要", "能不能", "可以", "麻烦", "来", "再")
-# 列任务清单之前应该先做过的「调研类」工具（看项目现状 / 搜参考资料）
-_RESEARCH_TOOLS = {"list_dir", "read_file", "search_files", "glob_files", "web_search", "find_symbol"}
+# 列任务清单之前应该先做过的「调研类」工具（看项目现状 / 搜参考资料 / 寻源）
+_RESEARCH_TOOLS = {"list_dir", "read_file", "search_files", "glob_files", "web_search", "search_references", "find_symbol"}
+# 创作类任务动手前必须做过的「寻源」尝试（search_references 失败/断网也计入，避免离线卡死）
+_REFERENCE_TOOLS = {"search_references", "web_search"}
 # 需要「先列清单」门禁的动手类工具
 _PLAN_GATED_TOOLS = {"write_file", "edit_file", "batch_edit", "build_web_apk"}
 _PLAN_TOOL_NAME = "update_task_plan"
@@ -751,6 +763,7 @@ class MainAgent:
             "apk_verify": 200,
             "code_execution": 90,  # 沙箱内部上限 30s，这里留余量
             "web_search": 30,
+            "search_references": 25,
             "read_file": 10,
             "edit_file": 10,
             "batch_edit": 20,
@@ -788,6 +801,7 @@ class MainAgent:
         from backend.tools.git import git_status, git_diff
         from backend.tools.code_index import find_symbol_tool
         from backend.tools.web_search import web_search
+        from backend.tools.reference_search import find_references, format_references
         from backend.tools.weather import get_weather
         from backend.tools.code_execution import code_execution
         from backend.tools.deliver import send_file_to_user
@@ -1046,6 +1060,49 @@ class MainAgent:
             },
         }
 
+        async def _search_references_tool(query: str = "", kind: str = "any", tech: str = "",
+                                           max_results: int = 4, **kw):
+            """参考寻源（带任务上下文：把寻源记录写进 verification，供门禁 / 验收清单 / Reviewer 使用）。"""
+            q = " ".join(str(query or "").split())[:100]
+            if not q:
+                return "参数错误：query 不能为空。请写玩法/功能关键词，例如「飞机大战 射击」「记账本」。"
+            k = str(kind or "any").strip().lower()
+            if k not in ("game", "app", "tool", "web", "any"):
+                k = "any"
+            try:
+                n = max(1, min(6, int(max_results)))
+            except Exception:
+                n = 4
+            try:
+                items, err = await find_references(q, kind=k, tech=str(tech or ""), max_results=n)
+            except Exception as e:  # 兜底：寻源永远不能把主流程打断
+                logger.warning("search_references 工具异常: %s", e)
+                items, err = [], f"寻源异常（{type(e).__name__}）"
+            try:
+                self._record_reference_search(q, k, items, err)
+            except Exception:
+                pass
+            return format_references(items, q, err)
+
+        _search_references_tool.schema = {
+            "type": "function",
+            "function": {
+                "name": "search_references",
+                "description": (
+                    "参考寻源：按玩法/品类关键词在 GitHub 开源仓库里找 2~4 个同类参考（返回协议判定、适配分、语言体量、可构建提示）。"
+                    "做游戏/应用/工具/网页等创作任务动手前先调用一次；选中参考或决定从零后，把「参考来源(名字+链接+协议)/采纳点/放弃点」"
+                    "写进 update_task_plan 的 research。搜不到或断网也会返回说明，同样算已尝试，可继续走从零实现。"
+                ),
+                "parameters": {"type": "object", "properties": {
+                    "query": {"type": "string", "description": "玩法/功能关键词，中英文均可，如「飞机大战 射击」「记账本」「滑雪大冒险」"},
+                    "kind": {"type": "string", "enum": ["game", "app", "tool", "web", "any"],
+                             "description": "类型：game 游戏 / app 应用 / tool 工具 / web 网页 / any 不限（默认 any）"},
+                    "tech": {"type": "string", "description": "可选：技术栈偏好，如 javascript / python / html5"},
+                    "max_results": {"type": "integer", "description": "返回候选数量 1~6，默认 4"},
+                }, "required": ["query"]},
+            },
+        }
+
         self._tool_registry = {
             "read_file": read_file,
             "write_file": write_file,
@@ -1059,6 +1116,7 @@ class MainAgent:
             "git_diff": git_diff,
             "find_symbol": find_symbol_tool,
             "web_search": web_search,
+            "search_references": _search_references_tool,
             "get_weather": get_weather,
             "code_execution": code_execution,
             "send_file_to_user": send_file_to_user,
@@ -1188,7 +1246,7 @@ class MainAgent:
         # 结果设置页关掉 run_shell/文件工具后，它们又从这里被加回来，开关形同虚设。
         builtin_tool_names = set(file_tools) | {"run_shell", "code_execution", "git_status",
                                                 "git_diff", "git_log", "git_commit",
-                                                "find_symbol", "web_search", "get_weather",
+                                                "find_symbol", "web_search", "search_references", "get_weather",
                                                 "send_file_to_user", "init_project_context",
                                                 "run_checks", "web_smoke_check", "read_image_text", "ask_user",
                                                 "run_script", "build_web_apk", "apk_verify", "update_task_plan",
@@ -2321,6 +2379,7 @@ class MainAgent:
                     "git_diff": "查看 git 改动",
                     "find_symbol": "查找代码符号",
                     "web_search": "联网搜索",
+        "search_references": "参考寻源",
                     "get_weather": "查询天气",
                     "send_file_to_user": "把文件发给你",
                     "final_answer": "给出结论",
@@ -3243,17 +3302,85 @@ class MainAgent:
             p = Path(self.project_path) / p
         return await verify_apk(str(p), self.project_path)
 
-    # ---- 创作类任务：先调研 → 列任务清单 → 再动手 ----
+    # ---- 创作类任务：先调研（先寻源）→ 列任务清单 → 再动手 ----
     def _research_seen(self) -> bool:
-        """本次任务里是否真的做过至少一步调研（看过目录/文件或联网搜过）。"""
+        """本次任务里是否真的做过至少一步调研（寻源/联网搜索/看过目录或文件）。"""
+        return self._seen_tool_call(_RESEARCH_TOOLS)
+
+    def _reference_research_seen(self) -> bool:
+        """是否做过「寻源」尝试（search_references 或 web_search；寻源失败/断网也算，避免离线卡死）。"""
+        return self._seen_tool_call(_REFERENCE_TOOLS)
+
+    def _seen_tool_call(self, names: set) -> bool:
         for m in getattr(self.task, "messages", []) or []:
             if not isinstance(m, dict) or m.get("role") != "assistant":
                 continue
             for tc in (m.get("tool_calls") or []):
                 fn = ((tc or {}).get("function") or {}).get("name") or ""
-                if fn in _RESEARCH_TOOLS:
+                if fn in names:
                     return True
         return False
+
+    def _record_reference_search(self, query: str, kind: str, items: list, error: str = "") -> None:
+        """把一次寻源结果合并写进 verification['references']（供调研门禁 / 验收清单 / Reviewer 使用）。"""
+        if not isinstance(getattr(self.task, "verification", None), dict):
+            self.task.verification = {}
+        ver = self.task.verification
+        old = ver.get("references") if isinstance(ver.get("references"), dict) else {}
+        merged: dict[str, dict] = {}
+        for c in (old.get("candidates") or []):
+            if isinstance(c, dict) and c.get("name"):
+                merged[str(c["name"])] = c
+        for it in (items or []):
+            name = str(it.get("full_name") or "").strip()
+            if not name:
+                continue
+            merged[name] = {
+                "name": name,
+                "url": str(it.get("html_url") or ""),
+                "score": int(it.get("score") or 0),
+                "license": str(it.get("license_verdict") or "none"),
+                "spdx": str(it.get("spdx") or "无"),
+                "language": str(it.get("language") or "未知"),
+            }
+        history = list(old.get("history") or [])[-7:]
+        history.append({"query": query, "kind": kind, "count": len(items or []), "ok": not error, "ts": time.time()})
+        ver["references"] = {
+            "attempted": True,
+            "query": query,
+            "kind": kind,
+            "count": len(items or []),
+            "ok": not error,
+            "error": str(error or "")[:160],
+            "candidates": list(merged.values())[-8:],
+            "history": history,
+        }
+        try:
+            self._save_state(force=False)
+        except Exception:
+            pass
+
+    def _reference_brief(self, ver: dict) -> str:
+        """整理「参考来源 + 调研取舍记录」，给 Reviewer 对照验收用；非创作任务返回空串。"""
+        if not isinstance(ver, dict) or not ver.get("creation_task"):
+            return ""
+        plan = ver.get("task_plan") or {}
+        research = str(plan.get("research") or "").strip()
+        refs = ver.get("references") if isinstance(ver.get("references"), dict) else {}
+        cands = refs.get("candidates") if isinstance(refs.get("candidates"), list) else []
+        lines: list[str] = []
+        if cands:
+            lines.append("寻源候选（search_references 返回，供对照是否真的参考过）：")
+            for c in cands[:6]:
+                if isinstance(c, dict):
+                    lines.append(f"- {c.get('name')} | {c.get('url')} | 协议:{c.get('spdx') or c.get('license')} | 适配分:{c.get('score')}")
+        if research:
+            lines.append("主模型写入的 research（参考来源/采纳点/放弃点/是否选基座）：" + research[:900])
+        if not lines:
+            return ""
+        lines.append("（对照检查：research 里写明要采纳的核心点、以及要避开的参考通病是否已落实到成品；"
+                     "不要求复刻参考，但成品不得沿用参考作品的商标名或原版美术素材。）")
+        return "\n".join(lines)
 
     def _plan_first_precheck(self, name: str, args: dict) -> Optional[str]:
         """前置门禁：创作类任务还没用 update_task_plan 写清单前，写文件/打包一律拦下不执行。"""
@@ -3265,11 +3392,13 @@ class MainAgent:
         if (ver.get("task_plan") or {}).get("items"):
             return None
         return (
-            "⛔ 本次调用未执行：这是从零创作类任务，动手前还差「先调研 → 列任务清单」两步。\n"
+            "⛔ 本次调用未执行：这是从零创作类任务，动手前还差「先寻源调研 → 列任务清单」两步。\n"
             "请按顺序做：\n"
-            "1) 先调研（1~3 步即可）：用 list_dir 看项目目录现状、read_file 读已有相关文件；"
-            "需要参考同类玩法、算法或浏览器 API 时用 web_search 查 1~2 次，提炼要点；\n"
-            f"2) 调用 {_PLAN_TOOL_NAME} 写下 4~8 条可验证的任务清单（status 先用 todo），把调研要点写进 research；\n"
+            "1) 先调 search_references 寻源找 2~4 个同类开源参考（游戏/应用/工具/网页都要先寻源；"
+            "断网或没结果它也会返回说明，同样算已尝试）；再用 list_dir 看项目目录现状、read_file 读已有相关文件；"
+            "需要补具体玩法/API 时用 web_search 查 1~2 次；\n"
+            f"2) 调用 {_PLAN_TOOL_NAME} 写下 4~8 条可验证的任务清单（status 先用 todo），research 写清："
+            "参考来源(名字+链接+协议)/采纳了谁的什么优点/放弃了什么/选基座还是从零；\n"
             "3) 再重新调用刚才的工具开始实现；之后每完成一项就用 update_task_plan 把该项标成 done。"
         )
 
@@ -3282,9 +3411,19 @@ class MainAgent:
             return ("任务清单至少要有 2 条具体任务（建议 4~8 条）。请传 tasks=[{\"title\": \"...\", \"status\": \"todo\"}, ...]，"
                     "每条写清要做什么、怎么算做完。")
         old = ver.get("task_plan") or {}
-        if not (old.get("items") or []) and ver.get("creation_task") and not self._research_seen():
-            return ("还没调研就先列清单了：请先做至少一步调研（list_dir 看项目目录、read_file 读相关文件，"
-                    "或 web_search 查参考资料/玩法），把发现的要点写进 research，再调用 update_task_plan。")
+        if not (old.get("items") or []) and ver.get("creation_task"):
+            if not self._research_seen():
+                return ("还没调研就先列清单了：请先做至少一步调研（list_dir 看项目目录、read_file 读相关文件，"
+                        "或 web_search 查参考资料/玩法），把发现的要点写进 research，再调用 update_task_plan。")
+            if not self._reference_research_seen():
+                return ("还差「参考寻源」一步：创作类任务动手前先用 search_references 找 2~4 个同类开源参考"
+                        "（如 query=\"滑雪大冒险\"、kind=\"game\"；找不到或网络不可用它也会返回说明，同样算已尝试），"
+                        "再把「参考来源(名字+链接+协议) / 采纳了谁的什么优点 / 放弃了什么 / 选基座还是从零」写进 research，"
+                        "然后重新调用 update_task_plan。")
+            if not str(research or "").strip():
+                return ("research 不能为空：把寻源与调研结论写进 research —— 参考来源(名字+链接+协议)、"
+                        "采纳了谁的什么优点、放弃了什么、决定选基座改造还是从零实现（没有合适参考就写明原因），"
+                        "再重新调用 update_task_plan。")
         research_text = str(research or "").strip() or str(old.get("research") or "")
         plan = {
             "items": items,
@@ -3301,7 +3440,7 @@ class MainAgent:
         done = sum(1 for x in items if x["status"] == "done")
         if done == len(items):
             extra = ("\n清单已全部完成：接下来必须实际验证（网页/游戏跑 web_smoke_check，APK 跑 apk_verify），"
-                     "改过 HTML 要重新 build_web_apk，最后 send_file_to_user 发送并 final_answer。")
+                     "改过 HTML 要重新 build_web_apk，最后 send_file_to_user 发送并 final_answer（汇报里加「参考与取舍」小节）。")
         else:
             nxt = next((x["title"] for x in items if x["status"] != "done"), "")
             extra = (f"\n还有 {len(items) - done} 项未完成，下一项：{nxt or '见清单'}。"
@@ -3324,9 +3463,15 @@ class MainAgent:
                 parts.append("\n【任务清单进度（每次更新后同步，全部 done 才算完成）】\n" + _format_plan(plan))
             else:
                 parts.append(
-                    "\n【创作流程：先调研 → 列任务清单 → 再动手】\n"
-                    "还没创建任务清单：先调研（list_dir/read_file 看现状，必要时 web_search），"
-                    "再调用 update_task_plan 写下 4~8 条可验证的任务清单；没列清单前写文件/打包会被系统直接拦下。")
+                    "\n【创作流程：先寻源调研 → 列任务清单 → 再动手】\n"
+                    "还没创建任务清单：先调 search_references 寻源找 2~4 个同类开源参考（断网/无结果也会返回说明，算已尝试），"
+                    "再用 list_dir/read_file 看现状，必要时 web_search；然后调用 update_task_plan 写下 4~8 条可验证的任务清单，"
+                    "research 写清参考来源/采纳点/放弃点/是否选基座；没列清单前写文件/打包会被系统直接拦下。")
+            ref_block = self._reference_brief(ver)
+            if ref_block:
+                parts.append(
+                    "\n【参考与取舍（寻源与调研记录，收尾时汇报里必须加「参考与取舍」小节；独立审查员会对照验收）】\n"
+                    + ref_block)
         try:
             from backend.agent.reviewer import is_game_task
             _is_g = is_game_task(goal)
@@ -3524,12 +3669,20 @@ class MainAgent:
             ver["review_rounds_for_fp"] = review_round
             self._save_state(force=False)
             events.append({"type": "status", "message": f"独立审查员核对源码与玩法逻辑（第 {min(review_round, 3)} 轮，最多打回 2 次）…"})
-            checklist = ver.get("checklist") or build_acceptance_checklist(goal)
+            checklist = list(ver.get("checklist") or build_acceptance_checklist(goal))
+            reference_brief = ""
+            if ver.get("creation_task"):
+                reference_brief = self._reference_brief(ver)
+                if reference_brief:
+                    ref_item = "对照参考调研：research 里写明的核心参考特性/要避开的通病已落实到成品，且未沿用参考作品的商标名或原版美术"
+                    if not any("对照参考" in str(c) for c in checklist):
+                        checklist.append(ref_item)
             rv = await review_delivery(
                 goal=goal, checklist=checklist, project_path=proj,
                 draft_final=draft_final,
                 machine_evidence=str(ver.get("last_machine_evidence") or ""),
                 review_round=review_round, timeout=90.0,
+                reference_brief=reference_brief,
             )
             if rv.get("skipped"):
                 events.append({"type": "tool_result", "tool": "delivery_review", "result": f"独立审查跳过（{rv.get('error')}），不阻塞交付。", "call_id": f"review_{int(time.time())}", "elapsed": 0, "denied": False})
