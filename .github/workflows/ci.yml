@@ -20,7 +20,7 @@ jobs:
       - name: Set up Node.js (构建前端 dist，供 SPA 路由与 CSP 测试使用)
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Install frontend deps & build dist
@@ -58,7 +58,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies
@@ -71,7 +71,7 @@ jobs:
 
       - name: Unit tests
         shell: pwsh
-        run: npm test -- --run
+        run: npm test
 
       - name: Lint (允许 420 条告警，出现 error 即失败)
         shell: pwsh
