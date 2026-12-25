@@ -75,7 +75,13 @@ def test_score_reference_prefers_permissive_web_small_active_repo():
 def test_queries_for_adds_kind_hint_and_stripped_fallback():
     qs = rs._queries_for("做一个飞机大战游戏", "game", "")
     assert qs and "game" in qs[0]
-    assert len(qs) == 2 and "飞机大战" in qs[1] and "html5" in qs[1]
+    assert len(qs) >= 2 and "飞机大战" in qs[1] and "html5" in qs[1]
+    # 整句太长的真实模型写法：逐级退化到单个关键词，避免 GitHub 搜索整句必 0 结果
+    long_q = "滑雪 滑雪大冒险 SkiFree 躲避障碍 计分 小游戏"
+    lq = rs._queries_for(long_q, "game", "html5")
+    assert len(lq) <= 4 and lq[0].startswith("滑雪 滑雪大冒险")
+    assert any(x == "滑雪 game html5" or x == "滑雪 game" for x in lq), lq
+    assert any("滑雪大冒险" in x for x in lq)
     assert rs._queries_for("", "any", "") == []
     assert rs._queries_for("记账本", "tool", "python")[0] == "记账本 tool python"
 

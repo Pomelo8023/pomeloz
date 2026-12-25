@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 _GITHUB_SEARCH_URL = "https://api.github.com/search/repositories"
 _ALLOWED_HOSTS = {"api.github.com", "github.com"}
+# 未配置 GITHUB_TOKEN 时 GitHub 搜索接口只给约 10 次/分钟；这里留 1 次余量做本机节流，
+# 超了就立刻返回可读的「限流」说明，不再白打请求（门禁仍把这次调用算作已寻源）。
+_LOCAL_MIN_INTERVAL_WINDOW = 60.0
+_LOCAL_MAX_CALLS_PER_WINDOW = 9
+_recent_call_ts: list[float] = []
 
 # 协议分档：ok 可借用代码；copyleft 只能参考或同协议开源；none 只看思路
 _PERMISSIVE_LICENSES = {
@@ -188,28 +193,58 @@ def _check_host(url: str) -> str:
 
 
 def _queries_for(query: str, kind: str, tech: str) -> list[str]:
-    """构造 1~2 条 GitHub 搜索语句（中文原词 + 去掉修饰后的关键词）。"""
+    """构造逐步退化的搜索语句（最多 4 条）：原句 → 去噪 → 取最靠前的关键词。
+
+    真实模型常把一句话整段丢进来（「滑雪 滑雪大冒险 SkiFree 躲避障碍 计分 小游戏」），
+    GitHub 搜索要求所有词都命中，整句基本必然 0 结果；所以没有结果时逐级退到短词再试。
+    """
     q = " ".join(str(query or "").split())[:80]
+    if not q:
+        return []
     kind_hint = _KIND_HINTS.get((kind or "any").strip().lower(), "")
     tech_clean = " ".join(str(tech or "").split())[:30]
-    first = " ".join(x for x in (q, kind_hint, tech_clean) if x).strip()
-    out = [first] if first else []
-    # 第二条：去掉「帮我/做/一个」这类噪声词后的短词，提高中文查询召回
-    noise = ("帮我", "帮忙", "做", "写", "一个", "一款", "的", "游戏", "小游戏")
+    out: list[str] = []
+
+    def _add(*parts: str) -> None:
+        seen: list[str] = []
+        for p in parts:
+            for tok in str(p or "").split():
+                if tok not in seen:
+                    seen.append(tok)
+        s = " ".join(seen).strip()
+        if s and s not in out:
+            out.append(s)
+
+    _add(q, kind_hint, tech_clean)
+    # 第二条：去掉「帮我/做/一个/游戏」这类噪声词后的短词，提高中文查询召回
+    noise = ("小游戏", "游戏", "帮我", "帮忙", "一个", "一款", "做", "写", "的")
     stripped = q
     for w in noise:
         stripped = stripped.replace(w, " ")
     stripped = " ".join(stripped.split())
+    game_hint = "html5" if kind_hint == "game" else ""
     if stripped and stripped != q and len(stripped) >= 2:
-        second = " ".join(x for x in (stripped, "html5" if kind_hint == "game" else "", tech_clean) if x).strip()
-        if second and second not in out:
-            out.append(second)
-    return out[:2]
+        _add(stripped, game_hint, tech_clean)
+    # 第三、四条：退到最靠前的两个关键词 + 类型词（实测「滑雪 game」「滑雪大冒险 game」都有召回；
+    # 再叠 tech 如 html5 反而因为要求三词全中而 0 结果，所以这里的兜底不带 tech）
+    tokens = [t for t in stripped.replace("，", " ").replace(",", " ").split() if len(t) >= 2]
+    for tok in tokens[:2]:
+        _add(tok, kind_hint)
+    return out[:4]
 
 
 async def _github_get(query: str, per_page: int = 8, timeout: float = 12.0) -> list[dict]:
     """请求 GitHub 仓库搜索接口。测试里 monkeypatch 这一层即可（不连外网）。"""
     _check_host(_GITHUB_SEARCH_URL)
+    now = time.time()
+    while _recent_call_ts and now - _recent_call_ts[0] > _LOCAL_MIN_INTERVAL_WINDOW:
+        _recent_call_ts.pop(0)
+    if len(_recent_call_ts) >= _LOCAL_MAX_CALLS_PER_WINDOW:
+        raise ReferenceSearchError(
+            "GitHub 搜索接口限流/拒绝（本机 1 分钟内已查询 "
+            f"{len(_recent_call_ts)} 次，未配置 GITHUB_TOKEN 时每小时约 60 次）；稍等 1 分钟再寻源，或直接降级从零实现"
+        )
+    _recent_call_ts.append(now)
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "PomeloZ-reference-search",
@@ -255,6 +290,9 @@ async def find_references(query: str, kind: str = "any", tech: str = "", max_res
             raw_items = await _github_get(q, per_page=max(8, limit * 2))
         except ReferenceSearchError as e:
             errors.append(str(e))
+            # 已经被限流/拒绝了就别再拿后面的退化查询去撞墙，省额度、早返回
+            if any(k in str(e) for k in ("限流", "403", "429")):
+                break
             continue
         except Exception as e:  # 兜底：任何异常都不能让门禁卡死
             logger.warning("search_references 异常: %s", e)
