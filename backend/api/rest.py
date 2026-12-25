@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from pathlib import Path
 from typing import Optional
 
+from backend import __version__
 from backend.llm.registry import registry
 from backend.agent.main_agent import MainAgent
 from backend.memory.store import memory_store
@@ -35,7 +36,7 @@ async def health():
     """健康检查"""
     return HealthResponse(
         status="ok",
-        version="0.1.0",
+        version=__version__,
         mode=settings.mode,
     )
 

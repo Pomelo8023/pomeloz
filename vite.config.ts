@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
-import { existsSync, rmSync, statSync } from 'fs'
+import { existsSync, rmSync, statSync, readFileSync } from 'fs'
+
+const APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8')).version
 
 // public/ 里放着一个 6.2MB 的 ChillRoundM.ttf，但 @font-face 只引用 woff2（2.2MB）。
 // Vite 会把 public/ 原样拷进产物，所以构建完再把没被引用的那份删掉，源文件不动。
@@ -28,6 +30,7 @@ function dropUnusedPublicAssets() {
 }
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   plugins: [
     vue(),
     dropUnusedPublicAssets(),

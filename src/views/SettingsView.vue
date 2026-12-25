@@ -162,7 +162,7 @@
           </div>
         </div>
 
-        <p class="settings-version">PomeloZ v{{ updateInfo?.version || '0.1.0' }}</p>
+        <p class="settings-version">PomeloZ v{{ updateInfo?.version || appVersion }}</p>
       </div>
     </template>
 
@@ -967,6 +967,7 @@ function confirmBrowser() {
 const currentPage = ref<'main' | 'model' | 'memory' | 'backend' | 'projects' | 'tools' | 'safety' | 'monitor' | 'prompt' | 'custom_tools' | 'update'>('main')
 
 // ── 版本与更新 ──
+const appVersion = __APP_VERSION__
 const updateInfo = ref<UpdateInfo | null>(null)
 const updateLoading = ref(false)
 const updateManifestUrl = ref('')
