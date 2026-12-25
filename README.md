@@ -39,7 +39,7 @@
 | | PomeloZ 的做法 |
 |---|---|
 | **手机是遥控器，电脑是发动机** | 手机不跑模型、不耗电，所有工具都在你自己的电脑上执行；局域网直连，外网可选中继 |
-| **Agent 有纪律，不瞎干** | 创作类任务先**调研 → 列任务清单**才准动手；改文件 / 跑命令过**审批门禁**；交付前**独立 Reviewer 审代码 + 跑验收清单**，没过就打回重修 |
+| **Agent 有纪律，不瞎干** | 创作类任务先**寻源调研（找 2~4 个同类开源参考）→ 列任务清单**才准动手；改文件 / 跑命令过**审批门禁**；交付前**独立 Reviewer 对照参考与验收清单审代码**，没过就打回重修 |
 | **交付的是成品，不是代码块** | 做完就自己测：`web_smoke_check` 无头浏览器实跑、`run_tests` 跑单测、`build_web_apk` 打包、`apk_verify` 验签；测过才 `send_file` 发到你手机，点卡片直接下载 |
 
 ## 🖼 界面一览
@@ -55,18 +55,27 @@
 
 | 场景 | 你只需要说 | PomeloZ 会怎么做 |
 |---|---|---|
-| **从零做小游戏 / 小工具** | “帮我做一个安卓手机玩的飞机大战，打包成 APK 发我” | 调研检索 → `update_task_plan` 列清单 → 写单文件 HTML → `web_smoke_check` 无头浏览器实跑（点开始、查报错、查裁切/对比度）→ `build_web_apk` 打包 → `apk_verify` 验签 → `send_file_to_user` 发文件 |
+| **从零做小游戏 / 小工具** | “帮我做一个安卓手机玩的飞机大战，打包成 APK 发我” | `search_references` 寻源找同类开源参考（判协议 / 打分）→ 调研项目 → `update_task_plan` 列清单（写清参考与取舍）→ 写单文件 HTML → `web_smoke_check` 无头浏览器实跑（点开始、查报错、查裁切/对比度）→ `build_web_apk` 打包 → `apk_verify` 验签 → `send_file_to_user` 发文件 |
 | **修 bug / 改功能** | “把 `calc.py` 的逻辑修好，再补上单测” | 读代码 → `edit_file` / `batch_edit` → `run_tests` → 附 diff 摘要与交付说明 |
 | **给老项目升一版** | “给记账本加 localStorage 持久化和统计图” | `glob_files` / `search_files` / `find_symbol` 摸清结构 → 改 → `web_smoke_check` 回归 → 发新成品 |
 | **查资料、看天气** | “搜一下 xxx，给我个方案” | `web_search` / `get_weather` 联网检索并附来源链接 |
 | **在外面指挥电脑** | 手机用 4G 也能发指令 | 通过 `relay/` 里自带的中继服务连回家里电脑（见 [docs/relay部署.md](docs/relay部署.md)） |
 
-内置 **27 个工具**，按职责分四层：
+内置 **28 个工具**，按职责分四层：
 
 - **文件与代码**：`read_file` · `write_file` · `edit_file` · `batch_edit` · `glob_files` · `search_files` · `list_dir` · `find_symbol` · `read_image_text`
 - **执行与验证**：`run_shell` · `run_script` · `code_execution` · `run_tests` · `run_checks`
 - **Git 与协作**：`git_status` · `git_diff` · `update_task_plan` · `ask_user` · `save_note` · `init_project_context` · `final_answer`
-- **交付与联网**：`web_smoke_check` · `build_web_apk` · `apk_verify` · `send_file_to_user` · `web_search` · `get_weather`
+- **交付与联网**：`web_smoke_check` · `build_web_apk` · `apk_verify` · `send_file_to_user` · `web_search` · `search_references` · `get_weather`
+
+### 🧭 参考驱动创作：先寻源 → 列清单 → 对照验收
+
+做游戏、应用、工具、网页这类「从零创作」任务时，PomeloZ 不会上来就凭空写，而是先站在开源项目的肩膀上：
+
+1. **`search_references` 寻源**：按玩法/品类在 GitHub 开源仓库里找 1~6 个同类参考，本地规则打 0~100 适配分，并按协议分三档——MIT / Apache / BSD 等 ✅ 可借用代码；GPL 等 ⚠️ 只能参考思路或成品同协议开源；无协议 ❌ 只看思路、禁止复制代码；同时提示「能不能直接试玩打包」。
+2. **写进任务清单**：`update_task_plan` 的 `research` 必须写清「参考来源（名字 + 链接 + 协议）/ 采纳了谁的什么优点 / 放弃了什么 / 选基座改造还是从零实现」；没寻源、`research` 为空都会被门禁打回。
+3. **对照验收**：交付前 Reviewer 除了查逻辑断线、手机运行雷区，还会对照 research 检查「写明要采纳的核心体验是否落地」以及「有没有照抄参考作品的商标名 / 原版美术」，并在汇报里附上「参考与取舍」。
+4. **离线可用**：搜不到或断网时工具会返回可读说明（同样算已尝试），自动降级为从零实现，不会卡死任务。
 
 ## 🎮 成品演示：一句话做出来的《飞机大战》
 
@@ -86,15 +95,15 @@
 
 > 帮我做一个安卓手机上玩的「飞机大战」射击小游戏，打包成 APK 安装包发给我，同时保留网页版 HTML。
 
-**它自己做完的闭环**：调研 → 列任务清单 → 写玩法（拖动控制 / 自动开火 / 4 种敌机 + Boss / 道具 / 波次 / 结算重开）→ 无头浏览器实测并截图 → 打 APK → `apk_verify` 验签 → `send_file` 交付。
+**它自己做完的闭环**：寻源 → 列任务清单 → 写玩法（拖动控制 / 自动开火 / 4 种敌机 + Boss / 道具 / 波次 / 结算重开）→ 无头浏览器实测并截图 → 打 APK → `apk_verify` 验签 → `send_file` 交付。
 
 ## 🔁 一次任务的完整闭环
 
 ```text
-① 调研 / 读项目 ──▶ ② update_task_plan 列任务清单 ──▶ ③ 逐项实现（改文件 / 跑命令 / 自测）
-        ▲                                                       │
-        │                                                       ▼
-   Reviewer 打回 ◀── ⑤ 独立 Reviewer + 验收清单 ◀── ④ web_smoke_check · build_web_apk · apk_verify
+① 寻源 + 调研 / 读项目 ──▶ ② update_task_plan 列任务清单 ──▶ ③ 逐项实现（改文件 / 跑命令 / 自测）
+        ▲                    （写清参考来源/采纳点/放弃点）                │
+        │                                                                 ▼
+   Reviewer 打回 ◀── ⑤ 独立 Reviewer 对照参考与验收清单 ◀── ④ web_smoke_check · build_web_apk · apk_verify
                                     │ 通过
                                     ▼
                           ⑥ final_answer + send_file 把成品发到手机
@@ -102,14 +111,14 @@
 
 | 关卡 | 把关什么 | 没过怎么办 |
 |---|---|---|
-| **调研先行** | 创作类任务必须先查资料 / 读项目，不许张口就写 | 工具层直接拒绝写入，要求先调研 |
-| **任务清单** | 动手前 `update_task_plan` 写下 4~8 条可验收的清单；每完成一项就勾一项 | 清单没勾完，交付闸门不放行 |
+| **寻源先行** | 创作类任务必须先 `search_references` 找同类开源参考（断网/无结果也算尝试），再读项目，不许张口就写 | 没寻源就列清单或写文件，工具层直接拒绝 |
+| **任务清单** | 动手前 `update_task_plan` 写下 4~8 条可验收的清单，`research` 写清参考来源 / 采纳点 / 放弃点；每完成一项就勾一项 | 清单没勾完、research 为空，交付闸门不放行 |
 | **审批门禁** | 始终询问 / 按需确认 / 全部允许 三档；高危操作推到手机确认卡片 | 手机不批 → 不执行 |
 | **沙箱与白名单** | 只能操作授权的项目根目录；命令受白名单约束 | 越界直接拦截并告知原因 |
 | **LoopGuard** | 同一动作反复失败会被终止并强制换思路 | 防死循环、防烧 token |
 | **网页冒烟** | `web_smoke_check` 用 Playwright 真渲染：查控制台报错、点开始、查画面裁切、文字对比度 | 报错就改，改完再测 |
 | **APK 验收** | `build_web_apk` 打包（aapt2 / javac / d8 / apksigner），`apk_verify` 核对包内 HTML 一致性 + 签名 + ZIP 结构 | 不一致就重打 |
-| **独立 Reviewer** | 单独一次模型调用审查源码与验收清单，专挑“看起来对其实不对”的坑 | 有 blocking 问题就打回重修 |
+| **独立 Reviewer** | 单独一次模型调用审查源码与验收清单，专挑“看起来对其实不对”的坑；并对照「参考与取舍」检查核心体验是否落地、有没有照抄原作品商标名/美术 | 有 blocking 问题就打回重修 |
 | **交付闸门** | `final_answer` 之前核对清单项、验收结果与文件确实存在 | 缺一项都不许说“做完了” |
 
 ## 🧭 和“只会聊天的 AI”有什么不同
@@ -199,14 +208,14 @@ local_providers:
 
 | 层 | 命令 | 现状 |
 |---|---|---|
-| 后端单测（pytest） | `pytest tests -q` | **478 passed / 1 skipped** |
+| 后端单测（pytest） | `pytest tests -q` | **490 passed / 1 skipped** |
 | 前端单测（Vitest） | `npm test` | **108 passed**（14 个文件） |
 | 端到端（Playwright） | `npm run e2e` | **27 条 E2E** |
 | 类型与 Lint | `npm run typecheck` · `npm run lint` | vue-tsc 0 error |
 | 持续集成 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Windows runner：装依赖 → 构建前端 → flake8 + pytest → typecheck / Vitest / lint / build |
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests -q      # 后端 478 项
+.\.venv\Scripts\python.exe -m pytest tests -q      # 后端 490 项
 npm test                                            # 前端 108 项
 npx playwright test                                 # E2E 27 条
 ```
