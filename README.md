@@ -185,6 +185,7 @@ npm run tauri:android build  # 构建安卓壳 APK
 ```yaml
 cloud_providers:
   agnes:
+    base_url: "https://api.agnes-ai.cn/v1"  # 国内站；国际站（agnes-ai.com 的 Key）用 https://apihub.agnes-ai.com/v1
     api_key: "sk-xxx"          # 或 api_key_env: "AGNES_API_KEY"
   glm:
     api_key_env: "GLM_API_KEY"
@@ -197,7 +198,7 @@ local_providers:
 
 | Provider | 说明 |
 |---|---|
-| **Agnes** | 默认主力（OpenAI 兼容） |
+| **Agnes** | 默认主力（OpenAI 兼容）。国内站 Key 配 `https://api.agnes-ai.cn/v1`，国际站 Key 配 `https://apihub.agnes-ai.com/v1`；旧地址 `apihub.agnes-ai.cn` 会自动改正 |
 | **GLM / GLM-4V** | 智谱，文本 + 视觉 |
 | **DeepSeek** | OpenAI 兼容 |
 | **Ollama** | 本地模型，断网也能用 |

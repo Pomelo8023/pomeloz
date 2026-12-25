@@ -27,7 +27,7 @@ def _write_providers(path, providers, primary="agnes"):
 def test_self_check_flags_missing_key_and_disabled_primary(tmp_path):
     cfg = tmp_path / "providers.yaml"
     _write_providers(cfg, {
-        "agnes": {"api_key": "sk-test", "base_url": "https://apihub.agnes-ai.cn/v1",
+        "agnes": {"api_key": "sk-test", "base_url": "https://api.agnes-ai.cn/v1",
                    "model": "agnes-3.0-flash", "enabled": True},
         "glm4v": {"api_key": "", "base_url": "https://open.bigmodel.cn/api/paas/v4",
                    "model": "glm-4v-flash", "enabled": True},
@@ -41,7 +41,7 @@ def test_self_check_flags_missing_key_and_disabled_primary(tmp_path):
     assert all("api_key" in str(i) and "sk-test" not in str(i) for i in check["issues"])
 
     _write_providers(cfg, {
-        "agnes": {"api_key": "sk-test", "base_url": "https://apihub.agnes-ai.cn/v1",
+        "agnes": {"api_key": "sk-test", "base_url": "https://api.agnes-ai.cn/v1",
                    "model": "agnes-3.0-flash", "enabled": False},
     })
     reg2 = ProviderRegistry(cfg)
@@ -121,3 +121,36 @@ def test_task_meta_index_and_delete(tmp_path, monkeypatch):
     assert MainAgent.delete_task_file(task_id) is True
     assert not meta.exists()
     assert all(t["id"] != task_id for t in MainAgent.list_tasks())
+
+def test_stale_agnes_base_url_is_auto_migrated(tmp_path):
+    """旧 Agnes 地址（apihub.agnes-ai.com / apihub.agnes-ai.cn）在加载与保存时统一改成国内站正式入口。"""
+    import yaml
+    from backend.llm.registry import _normalize_base_url
+
+    for old in (
+        "https://apihub.agnes-ai.com/v1",
+        "http://apihub.agnes-ai.com/v1",
+        "https://api.agnes-ai.com/v1",
+        "https://apihub.agnes-ai.cn/v1",
+        "https://apihub.agnes-ai.cn/v1/",
+        "  https://apihub.agnes-ai.cn/v1  ",
+    ):
+        assert _normalize_base_url(old) == "https://api.agnes-ai.cn/v1", old
+    assert _normalize_base_url("https://api.agnes-ai.cn/v1") == "https://api.agnes-ai.cn/v1"
+
+    cfg = tmp_path / "providers.yaml"
+    _write_providers(cfg, {
+        "agnes": {"api_key": "sk-test", "base_url": "https://apihub.agnes-ai.cn/v1",
+                   "model": "agnes-3.0-flash", "enabled": True},
+    })
+    reg = ProviderRegistry(cfg)
+    assert reg.get_provider_config("agnes")["base_url"] == "https://api.agnes-ai.cn/v1"
+    saved = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert saved["cloud_providers"]["agnes"]["base_url"] == "https://api.agnes-ai.cn/v1"
+
+    # 前端/旧版设置页回传旧域名时，保存也会纠正
+    reg.update_providers([{"name": "agnes", "baseUrl": "https://apihub.agnes-ai.com/v1",
+                           "model": "agnes-3.0-flash", "enabled": True}], mode="hybrid")
+    saved = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert saved["cloud_providers"]["agnes"]["base_url"] == "https://api.agnes-ai.cn/v1"
+    assert saved["cloud_providers"]["agnes"]["api_key"] == "sk-test"

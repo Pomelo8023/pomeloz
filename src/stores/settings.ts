@@ -41,7 +41,7 @@ const backendUrl = ref('')
   const apiToken = ref('')  // API 访问令牌
   const mode = ref<'cloud' | 'local' | 'hybrid'>('hybrid')
   const providers = ref<ProviderConfig[]>([
-    { name: 'agnes', baseUrl: 'https://apihub.agnes-ai.cn/v1', model: 'agnes-3.0-flash', apiKey: '', enabled: true },
+    { name: 'agnes', baseUrl: 'https://api.agnes-ai.cn/v1', model: 'agnes-3.0-flash', apiKey: '', enabled: true },
     { name: 'glm', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', apiKey: '', enabled: true },
     { name: 'glm4v', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash', apiKey: '', enabled: true },
     { name: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', apiKey: '', enabled: false },

@@ -334,6 +334,9 @@
               <label>Base URL</label>
               <input v-model="provider.baseUrl" class="field-input" />
             </div>
+            <p v-if="provider.name === 'agnes'" class="detail-hint">
+              国内站（platform.agnes-ai.cn 的 Key）：https://api.agnes-ai.cn/v1 ；国际站（agnes-ai.com 的 Key）：https://apihub.agnes-ai.com/v1 ，两边 Key 不通用。
+            </p>
             <div class="field-row">
               <label>模型名</label>
               <input v-model="provider.model" class="field-input" />

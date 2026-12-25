@@ -14,7 +14,7 @@ hybrid_rules:
 # 云端 Provider
 cloud_providers:
   agnes:
-    base_url: "https://apihub.agnes-ai.com/v1"
+    base_url: "https://api.agnes-ai.cn/v1"  # 国内站；国际站账号改成 https://apihub.agnes-ai.com/v1（Key 不通用）
     model: "agnes-3.0-flash"
     api_key_env: "AGNES_API_KEY"
     max_tokens: 65536

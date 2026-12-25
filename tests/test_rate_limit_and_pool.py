@@ -222,7 +222,7 @@ def test_registry_auto_fills_fallback_pool(tmp_path):
     cfg.write_text(yaml.safe_dump({
         "mode": "hybrid",
         "cloud_providers": {
-            "agnes": {"api_key": "sk-a", "base_url": "https://apihub.agnes-ai.cn/v1",
+            "agnes": {"api_key": "sk-a", "base_url": "https://api.agnes-ai.cn/v1",
                        "model": "agnes-3.0-flash", "enabled": True},
             "glm": {"api_key": "sk-b", "base_url": "https://open.bigmodel.cn/api/paas/v4",
                     "model": "glm-4-flash", "enabled": True},

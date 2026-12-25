@@ -14,20 +14,27 @@ from backend.llm.resilient_client import ResilientChatClient
 from backend.config.settings import settings
 
 
-# Agnes 旧域名（apihub.agnes-ai.com）在国内已解析不到/连接超时，
-# 官方国内入口换成 apihub.agnes-ai.cn。前端设置页里仍硬编码着旧域名，
-# 保存设置时会把后端配置覆盖回旧值，导致模型突然不通——这里统一纠正。
+# Agnes 网关域名换过几轮，而且国内站与国际站的 Key 不通用：
+#   国内站（platform.agnes-ai.cn 注册的 Key）→ https://api.agnes-ai.cn/v1
+#   国际站（agnes-ai.com 注册的 Key）→ https://apihub.agnes-ai.com/v1（国内直连常被墙）
+# 旧地址 apihub.agnes-ai.cn 已不认国内站新 Key（返回 401 Invalid token，很容易被误判成 Key 填错），
+# 而老配置、前端默认值和旧版设置页里还残留这些旧域名——加载配置与保存设置时统一纠正到国内站正式入口。
+_AGNES_CN_BASE_URL = "https://api.agnes-ai.cn/v1"
 _STALE_BASE_URLS = {
-    "https://apihub.agnes-ai.com/v1": "https://apihub.agnes-ai.cn/v1",
-    "http://apihub.agnes-ai.com/v1": "https://apihub.agnes-ai.cn/v1",
+    "https://apihub.agnes-ai.com/v1": _AGNES_CN_BASE_URL,
+    "http://apihub.agnes-ai.com/v1": _AGNES_CN_BASE_URL,
+    "https://api.agnes-ai.com/v1": _AGNES_CN_BASE_URL,
+    "http://api.agnes-ai.com/v1": _AGNES_CN_BASE_URL,
+    "https://apihub.agnes-ai.cn/v1": _AGNES_CN_BASE_URL,
+    "http://apihub.agnes-ai.cn/v1": _AGNES_CN_BASE_URL,
 }
 
 
 def _normalize_base_url(url: str) -> str:
-    """把已知失效的旧域名换成当前可用域名"""
+    """把已知失效的旧域名换成当前正式入口（已是新地址的原样返回）"""
     if not url:
         return url
-    return _STALE_BASE_URLS.get(url.rstrip("/"), url)
+    return _STALE_BASE_URLS.get(url.strip().rstrip("/"), url)
 
 
 class ProviderRegistry:

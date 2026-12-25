@@ -45,10 +45,10 @@ describe('模型配置单源与密钥保护', () => {
     const { useSettingsStore } = await import('@/stores/settings')
     const store = useSettingsStore()
     store.applyServerProviders([
-      { name: 'agnes', base_url: 'https://apihub.agnes-ai.cn/v1', model: 'agnes-3.0-flash', enabled: true, has_api_key: true },
+      { name: 'agnes', base_url: 'https://api.agnes-ai.cn/v1', model: 'agnes-3.0-flash', enabled: true, has_api_key: true },
     ], 'agnes')
     const p = store.providers.find(x => x.name === 'agnes')!
-    expect(p.baseUrl).toBe('https://apihub.agnes-ai.cn/v1')
+    expect(p.baseUrl).toBe('https://api.agnes-ai.cn/v1')
     expect(p.hasApiKey).toBe(true)
     expect(p.apiKey).toBe('')
     expect(store.currentProvider).toBe('agnes')
