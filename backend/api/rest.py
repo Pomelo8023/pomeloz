@@ -807,6 +807,12 @@ async def test_connection(req: TestConnectionRequest):
     if not model:
         raise HTTPException(status_code=400, detail="缺少模型名")
 
+    # 一次「测试连接」最多逐把测 20 个 Key，防止误粘贴一长串 Key 时发几十条请求烧额度
+    MAX_TEST_KEYS = 20
+    total_pool = len(pool)
+    if total_pool > MAX_TEST_KEYS:
+        pool = pool[:MAX_TEST_KEYS]
+
     results: list[dict] = []
     first_response: Optional[str] = None
     for i, key in enumerate(pool):
@@ -856,6 +862,8 @@ async def test_connection(req: TestConnectionRequest):
         "base_url": base_url,
         "response": first_response or "",
         "key_count": len(results),
+        "total_key_count": total_pool,
+        "truncated": total_pool > len(results),
         "ok_count": ok_count,
         "keys": results,
     }

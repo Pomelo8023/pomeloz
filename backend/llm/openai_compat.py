@@ -13,14 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 def mask_api_key(key: str) -> str:
-    """给前端看的脱敏 Key：保留前 4 位与后 4 位（短 Key 只留尾巴），任何地方都不返回明文。"""
+    """给前端看的脱敏 Key：长 Key 保留前 4 位与后 4 位；中短 Key 只露尾巴，避免把半把 Key 暴露出去。"""
     k = (key or "").strip()
     if not k:
         return ""
     if len(k) <= 8:
         return "…" + k[-2:]
-    if len(k) <= 12:
-        return k[:2] + "…" + k[-4:]
+    if len(k) <= 16:
+        return "…" + k[-4:]
     return f"{k[:4]}…{k[-4:]}"
 
 
@@ -141,19 +141,24 @@ class OpenAICompatClient(LLMClient):
             # 优先按服务端给的恢复时间冷却（Retry-After 或 "Try again after HH:MM:SS"）
             until = None
             if resume_at:
-                until = min(float(resume_at) + 3.0, now + 24 * 3600)
-            elif retry_after:
+                try:
+                    until = min(float(resume_at) + 3.0, now + 24 * 3600)
+                except Exception:
+                    until = None
+            if until is None and retry_after:
                 try:
                     until = now + min(float(retry_after) + 1.0, 24 * 3600)
                 except Exception:
                     until = None
-            if until and until > now:
-                self._key_cooldown_until[key] = until
-                self._key_failures[key] = 0
-                logger.warning(
-                    f"Key 被限流，冷却到 {time.strftime('%H:%M:%S', time.localtime(until))}: {mask_api_key(key)}"
-                )
-                return
+            if not (until and until > now):
+                # 服务端没给恢复时间：也立刻短冷却，别拿刚被限流的 Key 连续撞墙（省请求）
+                until = now + self._cooldown_sec
+            self._key_cooldown_until[key] = until
+            self._key_failures[key] = 0
+            logger.warning(
+                f"Key 被限流，冷却到 {time.strftime('%H:%M:%S', time.localtime(until))}: {mask_api_key(key)}"
+            )
+            return
         if self._key_failures[key] >= self._max_failures:
             self._key_cooldown_until[key] = now + self._cooldown_sec
             self._key_failures[key] = 0
@@ -204,7 +209,7 @@ class OpenAICompatClient(LLMClient):
         n = len(self.api_keys)
         if pending and all(k in self._key_auth_dead for k, _ in pending):
             return LLMHTTPError(
-                f"所有 API Key 均鉴权失败（共 {n} 个），请在设置页「密钥池」里替换或删除失效 Key",
+                f"所有 API Key 均鉴权失败（共 {n} 个），请检查 Base URL 是否正确，或在设置页「密钥池」里替换、删除失效 Key",
                 status_code=401,
                 provider=self._provider_name,
                 model=self._model_name,
@@ -321,11 +326,11 @@ class OpenAICompatClient(LLMClient):
                     raise last_err
                 raise self._all_cooling_error()
             await self._acquire(key)
+            yielded = False
             try:
                 async with self._client.stream("POST", url, headers=self._get_headers(key), json=payload) as resp:
                     if resp.status_code >= 400:
                         await self._raise_http_with_body(resp)
-                    self._on_key_success(key)
                     async for line in resp.aiter_lines():
                         if not line or not line.startswith("data: "):
                             continue
@@ -338,14 +343,19 @@ class OpenAICompatClient(LLMClient):
                                 delta = chunk["choices"][0].get("delta", {})
                                 content = delta.get("content")
                                 if content:
+                                    yielded = True
                                     yield content
                         except json.JSONDecodeError:
                             continue
+                    self._on_key_success(key)
                     return
             except Exception as e:
                 last_err = e
                 self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
+                if yielded:
+                    # 已经吐出一部分内容：换 Key 重来会把前半段重复输出，直接抛给上层按「部分结果」处理
+                    raise
                 continue
         if last_err is None or all(k in self._key_auth_dead for k in self.api_keys):
             raise self._all_cooling_error()
@@ -385,8 +395,8 @@ class OpenAICompatClient(LLMClient):
                 resp = await self._client.post(url, headers=self._get_headers(key), json=payload)
                 if resp.status_code >= 400:
                     await self._raise_http_with_body(resp)
-                self._on_key_success(key)
                 data = resp.json()
+                self._on_key_success(key)
                 if data.get("choices"):
                     choice = data["choices"][0]
                     message = choice.get("message", {})
@@ -432,11 +442,11 @@ class OpenAICompatClient(LLMClient):
             usage = {}
             finish_reason = ""
             saw_done = False
+            emitted_any = False
             try:
                 async with self._client.stream("POST", url, headers=self._get_headers(key), json=payload) as resp:
                     if resp.status_code >= 400:
                         await self._raise_http_with_body(resp)
-                    self._on_key_success(key)
                     async for line in resp.aiter_lines():
                         if not line or not line.startswith("data:"):
                             continue
@@ -464,6 +474,7 @@ class OpenAICompatClient(LLMClient):
                             logging.getLogger("backend").debug(f"Delta keys: {list(delta.keys())}")
                         content = delta.get("content")
                         if content:
+                            emitted_any = True
                             full_content += content
                             if on_token:
                                 on_token(content)
@@ -486,6 +497,7 @@ class OpenAICompatClient(LLMClient):
                     for c in calls:
                         if not c.get("id"):
                             c["id"] = f"call_{id(c)}"
+                    self._on_key_success(key)
                     return {
                         "content": full_content if full_content else None,
                         "tool_calls": calls,
@@ -496,6 +508,9 @@ class OpenAICompatClient(LLMClient):
                 last_err = e
                 self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
+                if emitted_any:
+                    # 已经边流边吐给用户的内容，换 Key 重来会重复一遍；抛给上层按「部分结果」收尾
+                    raise
                 continue
         if last_err is None or all(k in self._key_auth_dead for k in self.api_keys):
             raise self._all_cooling_error()

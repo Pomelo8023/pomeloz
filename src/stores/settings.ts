@@ -29,14 +29,15 @@ export interface ProviderConfig {
 }
 
 /** 把密钥池编辑结果写成后端认识的有序 keyPlan：
- *  数字 = 沿用旧池该下标的 Key；字符串 = 新的明文 Key。没改动过返回 undefined。 */
+ *  数字 = 沿用旧池该下标的 Key；字符串 = 新的明文 Key。
+ *  没改动过（或只是原样保存）就返回 undefined —— 后端保留原池，避免用旧快照覆盖别处新加的 Key。 */
 export function buildKeyPlan(p: ProviderConfig): Array<string | number> | undefined {
   const saved = Array.isArray(p.keys) ? p.keys : []
   const removed = new Set(p.removedKeys || [])
   const edits = p.keyEdits || {}
+  const editedIdx = Object.keys(edits).filter(k => (edits[Number(k)] || '').trim().length > 0)
   const added = (p.newKeys || []).map(k => (k || '').trim()).filter(Boolean)
-  const touched = saved.length > 0 || removed.size > 0 || Object.keys(edits).length > 0 || added.length > 0
-  if (!touched) return undefined
+  if (removed.size === 0 && editedIdx.length === 0 && added.length === 0) return undefined
   const plan: Array<string | number> = []
   saved.forEach((_, i) => {
     if (removed.has(i)) return

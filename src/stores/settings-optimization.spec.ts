@@ -104,7 +104,7 @@ describe('模型配置单源与密钥保护', () => {
     expect(p2.removedKeys).toBeUndefined()
   })
 
-  it('密钥池：没改动时按原顺序保留（keyPlan 为旧下标），没配过 Key 的新模型不传 keyPlan', async () => {
+  it('密钥池：没改动时不传 keyPlan（后端保留原池），没配过 Key 的新模型也不传', async () => {
     let sentBody: any = null
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).includes('/providers') && init?.method === 'POST') {
@@ -127,7 +127,7 @@ describe('模型配置单源与密钥保护', () => {
     ], 'agnes')
     store.providers.push({ name: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', apiKey: '', enabled: false })
     await store.saveSettings({ syncProviders: true })
-    expect(sentBody.providers.find((x: any) => x.name === 'agnes').keyPlan).toEqual([0, 1])
+    expect(sentBody.providers.find((x: any) => x.name === 'agnes').keyPlan).toBeUndefined()
     expect(sentBody.providers.find((x: any) => x.name === 'deepseek').keyPlan).toBeUndefined()
   })
 

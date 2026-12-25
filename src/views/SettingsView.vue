@@ -1339,7 +1339,7 @@ function localMaskKey(k: string): string {
   const s = (k || '').trim()
   if (!s) return ''
   if (s.length <= 8) return '…' + s.slice(-2)
-  if (s.length <= 12) return s.slice(0, 2) + '…' + s.slice(-4)
+  if (s.length <= 16) return '…' + s.slice(-4)
   return s.slice(0, 4) + '…' + s.slice(-4)
 }
 
@@ -1420,6 +1420,10 @@ function startKeyEdit(row: PoolRow) {
 
 function commitKeyEdit(p: ProviderConfig, row: PoolRow) {
   const val = editingKeyValue.value.trim()
+  if (/\s/.test(val)) {
+    showToast('error', '一次只能填一个 Key，不能包含空格或换行')
+    return
+  }
   if (row.kind === 'saved' && row.index != null) {
     const edits = { ...(p.keyEdits || {}) }
     if (val) edits[row.index] = val
@@ -1446,7 +1450,11 @@ function removeKeyRow(p: ProviderConfig, row: PoolRow) {
     added.splice(row.newIndex, 1)
     p.newKeys = added.length ? added : undefined
   }
-  if (editingKeySlot.value === row.uid) editingKeySlot.value = ''
+  // 删除后下标会前移，直接退出编辑态，避免编辑框挂到别的行上
+  if (editingKeySlot.value) {
+    editingKeySlot.value = ''
+    editingKeyValue.value = ''
+  }
 }
 
 function addKeysToPool(p: ProviderConfig) {
@@ -1575,6 +1583,14 @@ async function testConnection() {
       connectionResult.value = { type: 'error', message: `连接失败 - ${detail}` }
     } else {
       connectionResult.value = { type: 'error', message: '连接失败 - 后端返回异常' }
+    }
+    if (connectionResult.value) {
+      let note = ''
+      if (data.truncated) note += `（共 ${data.total_key_count} 把，只测了前 ${data.key_count} 把）`
+      if (pendingKeyHint(cfg)) note += '（本次测的是已保存的密钥池，待保存改动请先点「保存配置」）'
+      if (note) {
+        connectionResult.value = { ...connectionResult.value, message: connectionResult.value.message + note }
+      }
     }
   } catch {
     connectionResult.value = { type: 'error', message: '无法连接到后端，请确认后端已启动' }

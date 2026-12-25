@@ -382,11 +382,18 @@ class ProviderRegistry:
                 continue
             old = old_cloud.get(name, {}) or {}
             old_pool = self._get_api_keys(old)
-            new_key = (p.get("apiKey") or p.get("api_key") or "").strip()
-            incoming_base = p.get("baseUrl") or p.get("base_url", old.get("base_url", ""))
+            raw_key = p.get("apiKey") if p.get("apiKey") is not None else p.get("api_key")
+            new_key = raw_key.strip() if isinstance(raw_key, str) else ""
+            raw_base = p.get("baseUrl") if p.get("baseUrl") is not None else p.get("base_url")
+            if not isinstance(raw_base, str) or not raw_base.strip():
+                raw_base = old.get("base_url", "")
+            incoming_base = str(raw_base or "")
+            raw_model = p.get("model") if p.get("model") is not None else old.get("model", "")
+            incoming_model = str(raw_model or "")
 
             # 密钥池合并：新前端用 keyPlan（保留旧下标 / 替换 / 删除 / 追加）；
             # 也接受直传 apiKeys 完整明文列表；都没有时按老逻辑处理单个 apiKey。
+            explicit_pool = True
             if isinstance(p.get("apiKeyPlan"), list) or isinstance(p.get("keyPlan"), list):
                 plan = p.get("apiKeyPlan") if isinstance(p.get("apiKeyPlan"), list) else p.get("keyPlan")
                 pool = resolve_key_plan(old_pool, plan)
@@ -398,13 +405,14 @@ class ProviderRegistry:
             else:
                 # 前端没传任何密钥信息：保留后端原来的池
                 pool = old_pool
+                explicit_pool = False
 
             entry = dict(old)
             entry.update({
                 "base_url": _normalize_base_url(incoming_base),
-                "model": p.get("model") or old.get("model", ""),
+                "model": incoming_model,
                 "api_key": pool[0] if pool else "",
-                "enabled": p.get("enabled", False),
+                "enabled": bool(p.get("enabled", False)),
                 "supports_tools": old.get("supports_tools", True),
                 "supports_vision": old.get("supports_vision", p.get("supportsVision", False)),
                 "max_tokens": old.get("max_tokens", 8192),
@@ -413,6 +421,9 @@ class ProviderRegistry:
                 entry["api_keys"] = pool
             else:
                 entry.pop("api_keys", None)
+            if explicit_pool:
+                # 用户在设置页明确管理了密钥池：以池为准，避免环境变量里的旧 Key 抢在池前面、删不掉
+                entry.pop("api_key_env", None)
             cloud[name] = entry
 
         # 只支持 OpenAI 兼容接口的 provider 才进 cloud_providers；ollama 这类本地地址单独归类

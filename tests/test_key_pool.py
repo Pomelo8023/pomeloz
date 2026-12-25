@@ -215,7 +215,7 @@ def test_registry_save_keeps_pool_and_supports_add_edit_delete(tmp_path):
 
     listed = {p["name"]: p for p in reg.list_providers()}["agnes"]
     assert listed["key_count"] == 3 and listed["has_api_key"] is True
-    assert [k["masked"] for k in listed["keys"]] == ["sk…0001", "sk…0002", "sk…0003"]
+    assert [k["masked"] for k in listed["keys"]] == ["…0001", "…0002", "…0003"]
     assert all(k["state"] == "ok" for k in listed["keys"])
     blob = str(listed)
     assert "sk-old000001" not in blob and "sk-new000002" not in blob
@@ -255,6 +255,46 @@ def test_registry_accepts_plain_api_keys_list_and_pool_only_config(tmp_path):
                            "model": "agnes-3.0-flash", "enabled": True,
                            "apiKeys": ["sk-only000001", "sk-only000002"]}])
     assert reg.get_provider_config("agnes")["api_keys"] == ["sk-only000001", "sk-only000002"]
+
+
+def test_registry_explicit_pool_drops_env_key_source(tmp_path, monkeypatch):
+    """显式保存密钥池后不再被 api_key_env 里的环境变量压一头（否则用户删掉的 Key 还会被拿来用）。"""
+    monkeypatch.setenv("PZ_POOL_TEST_KEY", "sk-fromenv001")
+    cfg = _write_providers(tmp_path, {"agnes": {
+        "api_key_env": "PZ_POOL_TEST_KEY",
+        "base_url": "https://api.agnes-ai.cn/v1",
+        "model": "agnes-3.0-flash",
+        "enabled": True,
+    }})
+    reg = ProviderRegistry(cfg)
+    assert reg.list_providers()[0]["key_count"] == 1
+    assert reg._get_api_keys(reg.get_provider_config("agnes")) == ["sk-fromenv001"]
+
+    reg.update_providers([{"name": "agnes", "baseUrl": "https://api.agnes-ai.cn/v1",
+                           "model": "agnes-3.0-flash", "enabled": True,
+                           "keyPlan": ["sk-newpool001"]}])
+    saved = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert "api_key_env" not in saved["cloud_providers"]["agnes"]
+    assert saved["cloud_providers"]["agnes"]["api_keys"] == ["sk-newpool001"]
+
+    # 环境变量换个值也不再影响这个模型
+    monkeypatch.setenv("PZ_POOL_TEST_KEY", "sk-fromenv999")
+    reg2 = ProviderRegistry(cfg)
+    assert reg2._get_api_keys(reg2.get_provider_config("agnes")) == ["sk-newpool001"]
+
+
+def test_registry_update_tolerates_non_string_fields(tmp_path):
+    cfg = _write_providers(tmp_path, {"agnes": {
+        "api_key": "sk-old000001", "api_keys": ["sk-old000001"],
+        "base_url": "https://api.agnes-ai.cn/v1", "model": "agnes-3.0-flash", "enabled": True,
+    }})
+    reg = ProviderRegistry(cfg)
+    # 非字符串 model / apiKey / baseUrl 不应当把保存接口打成 500
+    reg.update_providers([{"name": "agnes", "baseUrl": 123, "model": 456, "enabled": "yes", "apiKey": 789}])
+    saved = yaml.safe_load(cfg.read_text(encoding="utf-8"))["cloud_providers"]["agnes"]
+    assert saved["model"] == "456"
+    assert saved["enabled"] is True
+    assert saved["api_keys"] == ["sk-old000001"]  # 非字符串 apiKey 视为没填，旧池保留
 
 
 def test_registry_legacy_single_key_input_still_replaces_pool(tmp_path):
@@ -316,6 +356,68 @@ def test_test_connection_endpoint_reports_each_key_without_leaking(monkeypatch):
     assert data["keys"][1]["ok"] is True and data["keys"][1]["state"] == "ok"
     assert seen == ["sk-bad00001", "sk-good00002"]
     assert "sk-bad00001" not in str(data) and "sk-good00002" not in str(data)
+
+
+def test_test_connection_caps_large_pool_at_twenty(monkeypatch):
+    import backend.llm.openai_compat as oc
+    from backend.api import rest
+
+    seen = []
+
+    class _FakeClient:
+        def __init__(self, **kw):
+            self.key = kw.get("api_key")
+            seen.append(self.key)
+
+        async def chat(self, messages, max_tokens=None):
+            return "pong"
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(oc, "OpenAICompatClient", _FakeClient)
+    monkeypatch.setattr(rest.registry, "get_provider_config", lambda name: {
+        "base_url": "https://example.test/v1", "model": "m", "enabled": True,
+    })
+    keys = [f"sk-cap{i:05d}" for i in range(25)]
+    r = _api_client().post("/api/test-connection", json={
+        "provider": "agnes", "api_keys": keys,
+        "base_url": "https://example.test/v1", "model": "m",
+    })
+    assert r.status_code == 200
+    data = r.json()
+    assert data["key_count"] == 20 and data["total_key_count"] == 25 and data["truncated"] is True
+    assert data["ok_count"] == 20 and len(seen) == 20
+
+
+def test_chat_stream_midstream_failure_does_not_retry_other_key():
+    """已经吐出一段内容后流出错：不能换下一把 Key 从头再来（会把前半段重复输出），直接抛错。"""
+    hits = []
+
+    class _BreakingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"\xe4\xbd\xa0\xe5\xa5\xbd"}}]}\n\n'
+            raise httpx.ReadError("connection reset")
+
+    def handler(request):
+        hits.append(request.headers.get("authorization"))
+        return httpx.Response(200, stream=_BreakingStream())
+
+    async def scenario():
+        c = _new_client(["sk-aaaa1111", "sk-bbbb2222"])
+        await c._client.aclose()
+        c._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        try:
+            got = []
+            with pytest.raises(Exception):
+                async for t in c.chat_stream([{"role": "user", "content": "hi"}]):
+                    got.append(t)
+            assert got == ["你好"]
+            assert len(hits) == 1  # 没有换第二把 Key 重打
+        finally:
+            await c._client.aclose()
+
+    asyncio.run(scenario())
 
 
 def test_providers_endpoint_lists_masked_pool_for_ui():
