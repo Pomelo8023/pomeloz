@@ -146,7 +146,7 @@
 
 ### 方式 B · 从源码运行
 
-环境：**Python 3.11+**、**Node 20+**；打包 APK 另需 **JDK 21 + Android SDK**；构建桌面安装包另需 **Rust 1.70+**。
+环境：**Python 3.11+**、**Node 22 LTS**（≥ 22.15，Vitest 5 的 worker 需要 Node 内置 zstd）；打包 APK 另需 **JDK 21 + Android SDK**；构建桌面安装包另需 **Rust 1.70+**。
 
 ```powershell
 git clone https://github.com/Pomelo8023/pomeloz.git
