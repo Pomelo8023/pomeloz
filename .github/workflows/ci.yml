@@ -73,7 +73,7 @@ jobs:
         shell: pwsh
         run: npm test -- --run
 
-      - name: Lint (baseline: 420 warnings allowed, errors fail)
+      - name: Lint (允许 420 条告警，出现 error 即失败)
         shell: pwsh
         run: npx eslint src --max-warnings 420
 
