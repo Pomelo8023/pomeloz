@@ -157,25 +157,21 @@ def test_observe_error_immediately_clears_runtime_active_and_stream():
 
 
 def test_max_iter_sends_completed_before_title_generation(tmp_path, monkeypatch):
+    """达到步数上限时：先发终态，再用本地规则起标题（不再为标题多调一次模型）。"""
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "auto_commit", False)
 
     class FakeLLM:
-        def __init__(self, gate):
-            self.gate = gate
+        def __init__(self):
             self.calls = 0
             self.on_retry = None
 
         async def chat(self, messages, temperature=0.3, **kw):
             self.calls += 1
-            if self.calls == 1:
-                return {"content": "最终总结答案"}
-            await self.gate.wait()
-            return {"content": "测试标题"}
+            return "最终总结答案"
 
     async def scenario():
-        gate = asyncio.Event()
-        llm = FakeLLM(gate)
+        llm = FakeLLM()
         monkeypatch.setattr(main_agent_mod.registry, "get_resilient_client",
                             lambda *a, **k: llm)
         agent = MainAgent(harness_name="universal", project_path=tmp_path)
@@ -188,23 +184,24 @@ def test_max_iter_sends_completed_before_title_generation(tmp_path, monkeypatch)
         )
         events = []
         calls_at_completed = None
-        async for ev in agent.run("帮我检查一下这个项目的代码", task_id="t-max"):
+        async for ev in agent.run("帮我做个飞机大战小游戏", task_id="t-max"):
             events.append(ev)
             if ev.get("type") == "task_update" and ev.get("status") == "completed":
                 calls_at_completed = llm.calls
-                gate.set()
-        return events, calls_at_completed
+        return events, calls_at_completed, llm.calls
 
-    events, calls_at_completed = asyncio.run(scenario())
-    # completed 事件发出时标题 LLM 还没被调用，说明起标题已经移出终态关键路径
+    events, calls_at_completed, total_calls = asyncio.run(scenario())
+    # completed 事件发出时只调过 1 次模型（阶段总结）；起标题走本地规则，不再多发请求
     assert calls_at_completed == 1
+    assert total_calls == 1
     assert any(e.get("type") == "message_chunk" and "最终总结答案" in (e.get("full_text") or "")
                for e in events)
     completed_idx = next(i for i, e in enumerate(events)
                          if e.get("type") == "task_update" and e.get("status") == "completed")
     title_idx = next((i for i, e in enumerate(events)
-                      if e.get("type") == "task_update" and e.get("title") == "测试标题"), -1)
+                      if e.get("type") == "task_update" and e.get("title") == "飞机大战小游戏"), -1)
     assert title_idx > completed_idx
     data = _read_task(tmp_path, "t-max")
     assert data["status"] == "completed"
     assert data["messages"][-1]["content"] == "最终总结答案"
+    assert data["title"] == "飞机大战小游戏"

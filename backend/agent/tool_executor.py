@@ -90,6 +90,7 @@ ARG_ALIASES: dict[str, dict[str, str]] = {
     },
     "read_file": {
         "file_path": "path", "file": "path", "filename": "path",
+        "files": "paths", "file_paths": "paths", "path_list": "paths",
         "start": "offset", "line": "offset", "lines": "limit",
     },
     "list_dir": {"dir": "path", "directory": "path", "folder": "path"},

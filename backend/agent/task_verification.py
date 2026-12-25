@@ -717,21 +717,23 @@ async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout:
                                         f"包内网页 assets/{rel_in_assets} 与工程里的 {comp0.name} 内容不一致"
                                         f"（很可能改完网页后没重新打包 APK，APK 里装的还是旧版游戏）"
                                     )
+                        from backend.tools.web_smoke import looks_like_game
                         for n in assets_html[:3]:
                             rel_in_assets = n[len("assets/"):]
                             html_file = tmp / rel_in_assets
                             try:
-                                htxt = html_file.read_text(encoding="utf-8", errors="replace").lower()
+                                htxt = html_file.read_text(encoding="utf-8", errors="replace")
                             except Exception:
                                 htxt = ""
-                            is_game_html = "<canvas" in htxt and any(
-                                w in htxt for w in ("enemy", "bullet", "score", "shoot", "gameover", "player")
-                            )
+                            # 自动识别小游戏（不再只认 canvas + 英文关键词）：是游戏就启用玩法活性检查，
+                            # 模型打包时不用额外记住 expect_game 这个开关
+                            is_game_html = looks_like_game(htxt)
                             ok, text = await run_html_browser_smoke(
                                 html_file, root, timeout=60, expect_game=is_game_html
                             )
                             tag = "通过" if ok else "未通过"
-                            lines.append(f"包内网页 {n} 浏览器实测{tag}：\n{text[:1400]}")
+                            _kind = "（按小游戏标准做玩法活性检查）" if is_game_html else ""
+                            lines.append(f"包内网页 {n} 浏览器实测{tag}{_kind}：\n{text[:2400]}")
                             if not ok:
                                 failed.append(f"包内网页 {n} 浏览器/逻辑接线检查未通过（详见上方报告）")
         except zipfile.BadZipFile:
@@ -794,11 +796,11 @@ async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout:
     if failed:
         head = f"APK 验收未通过：{p.name}（{size / 1024:.1f}KB）存在 {len(failed)} 项问题："
         body = "\n".join(f"  {i+1}. {f}" for i, f in enumerate(failed))
-        return head + "\n" + body + "\n\n过程记录：\n" + "\n".join(lines)[:3500]
+        return head + "\n" + body + "\n\n过程记录：\n" + "\n".join(lines)[:5000]
     return (
         f"APK 验收通过：{p.name}（实际 {size / 1024:.1f}KB / {size} 字节）"
         "——ZIP 结构完整、签名有效、包内 HTML 浏览器实测通过、Java 壳无已知崩溃雷区。\n"
-        + "\n".join(lines)[:2500]
+        + "\n".join(lines)[:4000]
     )
 
 

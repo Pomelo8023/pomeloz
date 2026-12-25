@@ -770,6 +770,21 @@ def _looks_like_enemy_game(html: str) -> bool:
     return bool(_ENEMY_GAME_RE.search(html or ""))
 
 
+def looks_like_game(html: str) -> bool:
+    """没显式传 expect_game 的验收路径（如 build_web_apk / verify_apk）用来自动判断是不是小游戏。
+
+    判定从宽：有 <canvas>（canvas 类小游戏/工具）或命中射击打怪/小游戏关键词即算。
+    expect_game 的玩法活性检查只在页面确实有 canvas 时才生效，所以放宽不会误伤工具页。
+    """
+    low = (html or "").lower()
+    if "<canvas" in low or _looks_like_enemy_game(low):
+        return True
+    return any(k in low for k in (
+        "小游戏", "游戏", "game", "得分", "计分", "分数", "score", "关卡", "level",
+        "贪吃蛇", "飞机大战", "打砖块", "跑酷", "塔防", "俄罗斯方块", "扫雷", "消消乐", "2048",
+    ))
+
+
 def _polish_warnings(info: dict, mobile: dict) -> list[str]:
     """移动端/可访问性细节提醒：不阻塞通过，但让模型知道还能怎么打磨。"""
     polish: list[str] = []

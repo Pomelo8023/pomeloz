@@ -676,6 +676,48 @@ def _strip_tool_markup(text: str) -> str:
     return _TOOL_MARKUP_RE.sub("", text).strip()
 
 
+_TITLE_PREFIXES = (
+    "麻烦你", "麻烦", "请你", "请", "帮我", "帮忙", "给我", "替我", "我想要", "我想", "我要",
+    "想要", "能不能", "可以帮我", "你能", "你帮我", "你",
+)
+_TITLE_VERB_PREFIXES = (
+    "做一个", "做个", "做一款", "做款", "写一个", "写个", "写一款", "开发一个", "开发个",
+    "实现一个", "实现", "搞一个", "弄一个", "生成一个", "生成", "做", "写",
+)
+
+
+def _local_title_from_user(text: str, max_len: int = 12) -> str:
+    """本地规则起标题（不调模型，零请求）：从用户第一句话裁出 4~12 字标题。
+
+    例：「帮我做个飞机大战小游戏，要求有触摸操作」→ 输出「飞机大战小游戏」。
+    """
+    t = str(text or "").strip()
+    if not t:
+        return ""
+    t = re.split(r"[\r\n]", t)[0].strip()
+    t = re.split(r"[，,。.！!？?；;：:（(]", t)[0].strip()
+    changed = True
+    rounds = 0
+    while changed and t and rounds < 4:
+        changed = False
+        rounds += 1
+        for pf in _TITLE_PREFIXES:
+            if t.startswith(pf) and len(t) > len(pf):
+                t = t[len(pf):].strip()
+                changed = True
+                break
+        for pf in _TITLE_VERB_PREFIXES:
+            if t.startswith(pf) and len(t) > len(pf) + 1:
+                t = t[len(pf):].strip()
+                changed = True
+                break
+    t = t.strip(" \t：:，,。.！!？?\"'“”‘’")
+    t = re.sub(r"\s+", " ", t)
+    if len(t) < 2:
+        return ""
+    return t[:max_len]
+
+
 # 记住哪些模型不接受图片输入（第一次撞上 "does not support image" 就记下来，
 # 之后该模型的对话全部走本地 OCR，不再浪费一轮请求）
 _NO_VISION_MODELS: set[str] = set()
@@ -2024,13 +2066,19 @@ class MainAgent:
                     yield {"type": "status",
                            "message": "当前模型不支持看图，已改用本地 OCR 读取截图里的文字"}
 
-            # 调用模型 - 指数退避重试（最多3次，1s→2s→4s）
+            # 调用模型 —— 重试只在这一层做（OpenAICompatClient 只在密钥池内换 key，
+            # ResilientChatClient 只在主备 provider 之间切一次，都不再内部重试，
+            # 避免以前 3×3×6 层叠放大成十几次空打）。
+            #   · 网络抖动/超时：最多 3 次短退避（1s→2s→4s）
+            #   · 429 限流：服务端给了恢复时间且等待 ≤45s 才等；否则不空发请求，直接保存进度并告知何时可「继续」
+            #   · 401/403 Key 无效：不重试，立即提示改 Key
             content = ""
             tool_calls = []
             model_retry_count = 0
             max_model_retries = 3
             rate_retry_count = 0
-            max_rate_retries = 6  # 429 限流：最多 6 次长退避（5→10→20→40→60→60 秒，最多约 3 分钟）
+            max_rate_retries = 2          # 429 仅在等待很短（≤45s）时才等，最多 2 次
+            RATE_MAX_WAIT = 45.0
             ocr_tried = False
 
             while model_retry_count < max_model_retries:
@@ -2153,29 +2201,66 @@ class MainAgent:
                     break  # 成功，跳出重试循环
                 except Exception as e:
                     err_l = str(e).lower()
-                    # 429 限流单独走「长退避」重试：服务端限流窗口通常几十秒，1/2/4 秒的普通退避根本等不到恢复，
-                    # 直接判失败会把已经做完大半、只差分发的任务白白废掉。
-                    is_rate_limit = any(k in err_l for k in (
-                        "429", "rate limit", "rate_limit", "ratelimit", "too many requests", "请求太频繁", "限流"))
+                    from backend.llm.errors import classify_llm_error, format_resume_time
+                    einfo = classify_llm_error(e)
+                    is_rate_limit = bool(einfo.get("rate_limit"))
+                    is_auth_error = bool(einfo.get("auth")) and not is_rate_limit
+
+                    # ---------------------------------------------------------- 鉴权失败
+                    if is_auth_error:
+                        logger.warning(f"模型鉴权失败（Key 无效/无权限），不重试: {e}")
+                        _trace_model_call(False, attempt_started, error=str(e), retry=0)
+                        hint = "API Key 无效（401/403），请在「设置 → 模型配置」里检查 Key 是否正确。任务进度已保存，改好后回复「继续」即可从断点接着做。"
+                        self._append_failure_message(hint)
+                        self.task.status = "failed"
+                        self.task.current_step = "失败（API Key 无效）"
+                        self._finish_trace("auth_failed")
+                        self._save_state(force=True)
+                        yield {"type": "error", "message": hint}
+                        return
+
+                    # ---------------------------------------------------------- 429 限流
                     if is_rate_limit:
-                        rate_retry_count += 1
-                        if rate_retry_count <= max_rate_retries:
-                            wait_s = min(5 * (2 ** (rate_retry_count - 1)), 60)
-                            logger.warning(f"模型接口限流 (第 {rate_retry_count}/{max_rate_retries} 次)，等待 {wait_s}s 后重试: {e}")
+                        wait_need = einfo.get("retry_after")
+                        resume_at = einfo.get("resume_at")
+                        if wait_need is None:
+                            # 服务端没给恢复时间：只做很短的退避
+                            wait_need = 5.0 * (2 ** rate_retry_count)
+                        wait_need = float(wait_need)
+                        if wait_need <= RATE_MAX_WAIT and rate_retry_count < max_rate_retries:
+                            rate_retry_count += 1
+                            wait_s = max(1.0, min(wait_need + 1.0, 60.0))
+                            logger.warning(f"模型接口限流，等待 {wait_s:.0f}s 后重试（第 {rate_retry_count}/{max_rate_retries} 次）: {e}")
                             _trace_model_call(False, attempt_started, error=str(e), retry=rate_retry_count)
                             yield {"type": "status",
-                                   "message": f"接口限流（429），等待 {wait_s} 秒后自动重试（{rate_retry_count}/{max_rate_retries}）…"}
+                                   "message": f"接口限流（429），按服务端提示等待 {wait_s:.0f} 秒后重试（{rate_retry_count}/{max_rate_retries}）…"}
                             await asyncio.sleep(wait_s)
                             continue
-                        # 限流重试也等完了：直接走失败收尾，不再叠加普通短退避
-                        model_retry_count = max_model_retries
-                    else:
-                        model_retry_count += 1
+                        # 要等太久或短暂重试已用尽：不空发请求，保存进度并告知恢复时间
+                        logger.warning(f"模型接口限流，需等待 {wait_need:.0f}s（超过 {RATE_MAX_WAIT:.0f}s），暂停任务: {e}")
+                        _trace_model_call(False, attempt_started, error=str(e), retry=rate_retry_count)
+                        self._save_state(force=True)
+                        when = format_resume_time(resume_at) if resume_at else ""
+                        if when:
+                            hint = (f"模型接口限流（429）：服务端提示约 {when} 恢复额度。任务进度已保存，"
+                                    f"没有继续空发请求；到 {when} 后回复「继续」即可从断点接着做。")
+                        else:
+                            hint = "模型接口限流（429）：服务端暂时拒绝请求且未给出恢复时间。任务进度已保存，请过几分钟回复「继续」从断点接着做。"
+                        self._append_failure_message(hint)
+                        self.task.status = "failed"
+                        self.task.current_step = f"限流暂停（约 {when} 后可继续）" if when else "限流暂停（稍后回复「继续」）"
+                        self._finish_trace("rate_limited")
+                        self._save_state(force=True)
+                        yield {"type": "error", "message": hint}
+                        return
+
+                    # ---------------------------------------------------- 网络抖动/超时等
+                    model_retry_count += 1
                     logger.warning(f"模型调用失败 (第 {model_retry_count}/{max_model_retries} 次): {e}")
                     _trace_model_call(False, attempt_started, error=str(e), retry=model_retry_count)
 
                     # 图片不被支持：换成本地 OCR 文字再试一次（不算重试次数）
-                    if (not is_rate_limit and not ocr_tried and settings.ocr_fallback and model_id
+                    if (not ocr_tried and settings.ocr_fallback and model_id
                             and any(k in err_l for k in ("image", "vision", "multimodal"))):
                         ocr_tried = True
                         _NO_VISION_MODELS.add(model_id)
@@ -2193,15 +2278,11 @@ class MainAgent:
                         await asyncio.sleep(backoff)
                     else:
                         # 所有重试都失败了
-                        err = str(e).lower()
-                        if "401" in err or "unauthorized" in err or "api key" in err:
-                            hint = "API Key 无效，请在设置中检查 Key 是否正确"
-                        elif "image" in err or "vision" in err or "multimodal" in err:
+                        err = err_l
+                        if "image" in err or "vision" in err or "multimodal" in err:
                             hint = "当前模型不支持图片输入，请到「设置 → 模型配置」换一个支持视觉的模型再发图"
-                        elif "429" in err or "rate limit" in err:
-                            hint = "请求太频繁，请等待一会儿再试"
                         elif "timeout" in err or "timed out" in err:
-                            hint = "模型响应超时，网络可能不稳定"
+                            hint = "模型响应超时，网络可能不稳定，请稍后重试"
                         else:
                             hint = f"模型调用失败，已重试 {max_model_retries} 次: {str(e)[:150]}"
                         self._append_failure_message(hint)
@@ -2424,6 +2505,14 @@ class MainAgent:
                             base += f"({_shell_hint(cmd)})"
                     elif tn in ("read_file", "write_file", "edit_file"):
                         p = ta.get("path", "")
+                        if not p and tn == "read_file":
+                            _ps = ta.get("paths")
+                            if isinstance(_ps, list) and _ps:
+                                p = str(_ps[0])
+                                if len(_ps) > 1:
+                                    base += f" 等 {len(_ps)} 个文件"
+                            elif isinstance(_ps, str) and _ps.strip():
+                                p = _ps.split(",")[0].strip()
                         if p:
                             base += f": {p.split('/')[-1].split(chr(92))[-1][:40]}"
                     elif tn == "batch_edit":
@@ -2473,6 +2562,12 @@ class MainAgent:
                 file_path = ""
                 if tn in ("write_file", "edit_file", "read_file"):
                     file_path = ta.get("path", "")
+                    if not file_path and tn == "read_file":
+                        _ps = ta.get("paths")
+                        if isinstance(_ps, list) and _ps:
+                            file_path = str(_ps[0])
+                        elif isinstance(_ps, str) and _ps.strip():
+                            file_path = _ps.split(",")[0].strip()
                 elif tn == "batch_edit":
                     _be = ta.get("edits") if isinstance(ta.get("edits"), list) else []
                     file_path = (_be[0].get("path", "") if _be and isinstance(_be[0], dict) else "")
@@ -2918,21 +3013,15 @@ class MainAgent:
         yield {"type": "message_chunk", "round": stream_round + 1, "content": max_note, "full_text": max_note}
         yield {"type": "task_update", "task_id": self.task.id, "progress": 100, "current_step": self.task.current_step, "status": "completed"}
 
-        # 自动生成对话标题（首轮对话后；非关键路径，失败/超时都不影响任务完成）
+        # 自动生成对话标题：改用本地规则（不调模型——省掉 1 次请求，也不怕限流/超时）
         if self.task and len(self.task.messages) >= 3:
             try:
-                llm = registry.get_resilient_client("code_generation")
                 user_msg = next((m["content"] for m in reversed(self.task.messages) if m.get("role") == "user"), "")
-                if user_msg:
-                    resp = await asyncio.wait_for(llm.chat([
-                        {"role": "system", "content": "用4-8个字给这段对话起个简短标题，只输出标题，不要引号。"},
-                        {"role": "user", "content": user_msg[:200]},
-                    ], temperature=0.3), timeout=10)
-                    new_title = (resp if isinstance(resp, str) else (resp.get("content") or "")).strip().strip(chr(34))
-                    if new_title and len(new_title) <= 20:
-                        self.task.title = new_title
-                        self._save_state(force=True)
-                        yield {"type": "task_update", "task_id": self.task.id, "title": new_title}
+                new_title = _local_title_from_user(str(user_msg or ""))
+                if new_title and new_title != (self.task.title or ""):
+                    self.task.title = new_title
+                    self._save_state(force=True)
+                    yield {"type": "task_update", "task_id": self.task.id, "title": new_title}
             except Exception:
                 pass
 
@@ -3208,7 +3297,8 @@ class MainAgent:
         return "\n".join(lines)
 
     async def _summarize_history(self, old: list[dict], llm=None) -> str:
-        """用模型做一次结构化摘要；失败就退回关键词摘要。结果按内容指纹缓存。"""
+        """生成长对话历史摘要。默认走本地关键词摘要（零请求）；settings.compact_llm_summary=True
+        时才调模型做结构化摘要，模型失败也退回关键词摘要。结果按内容指纹缓存。"""
         transcript = self._transcript(old)
         # 指纹：长度 + 尾部内容，变了才重新总结，避免每轮都多烧一次调用
         key = (len(old), len(transcript), transcript[-400:])
@@ -3217,7 +3307,8 @@ class MainAgent:
             return cache[1]
 
         summary = ""
-        if llm and transcript.strip():
+        use_llm = bool(llm) and bool(getattr(settings, "compact_llm_summary", False))
+        if use_llm and transcript.strip():
             prompt = (
                 "把下面这段 AI 编程助手与用户的对话压缩成结构化摘要，供后续继续干活时参考。"
                 "必须保留：\n"
@@ -3248,35 +3339,55 @@ class MainAgent:
         return summary
 
     def _keyword_summary(self, old: list[dict]) -> str:
-        """兜底：模型不可用时的关键词摘要。"""
-        user_requests, key_analyses, important_results = [], [], []
+        """本地关键词摘要（默认压缩方式，零请求）：用户请求 + 改过的文件 + 工具统计 + 最近进展。"""
+        user_requests, key_analyses, important_results, files = [], [], [], []
         tool_counter: dict[str, int] = {}
         for m in old:
             role = m.get("role", "")
             content = str(m.get("content", "") or "")
             if role == "user":
-                if content and not content.startswith("提醒") and not content.startswith("任务还没完成"):
-                    user_requests.append(content[:150])
+                if (content and not content.startswith("提醒")
+                        and not content.startswith("任务还没完成")
+                        and not content.startswith("（系统）")):
+                    user_requests.append(content[:200].replace("\n", " "))
             elif role == "assistant":
                 if len(content) > 80:
-                    key_analyses.append(content[:100])
+                    key_analyses.append(content[:160].replace("\n", " "))
                 for tc in (m.get("tool_calls") or []):
-                    name = tc.get("function", {}).get("name", "unknown")
+                    fn = tc.get("function", {}) or {}
+                    name = fn.get("name", "unknown")
                     tool_counter[name] = tool_counter.get(name, 0) + 1
+                    if name in ("write_file", "edit_file", "batch_edit"):
+                        try:
+                            ta = json.loads(fn.get("arguments") or "{}")
+                        except Exception:
+                            ta = {}
+                        if not isinstance(ta, dict):
+                            ta = {}
+                        if name == "batch_edit":
+                            for e in (ta.get("edits") or []):
+                                if isinstance(e, dict) and e.get("path"):
+                                    files.append(str(e["path"]))
+                        elif ta.get("path"):
+                            files.append(str(ta["path"]))
             elif role == "tool":
                 if len(content) > 200 and any(kw in content for kw in ["def ", "class ", "import ", "function ", "```", "http"]):
-                    important_results.append(content[:200])
+                    important_results.append(content[:200].replace("\n", " "))
 
-        parts = ["【历史对话摘要】"]
+        parts = ["【历史对话摘要（本地摘要）】"]
         if user_requests:
-            parts.append(f"用户请求: {'; '.join(user_requests[:3])}")
-        if key_analyses:
-            parts.append(f"关键分析: {'; '.join(key_analyses[:2])}")
+            parts.append("用户请求: " + "; ".join(user_requests[-3:]))
+        if files:
+            uniq_files = list(dict.fromkeys(files))
+            parts.append(f"已改动/新建文件（{len(uniq_files)} 个）: " + ", ".join(uniq_files[:14]))
         if tool_counter:
-            tool_str = ", ".join([f"{k}×{v}" for k, v in sorted(tool_counter.items(), key=lambda x: -x[1])[:5]])
+            tool_str = ", ".join([f"{k}×{v}" for k, v in sorted(tool_counter.items(), key=lambda x: -x[1])[:8]])
             parts.append(f"已执行工具: {tool_str} (共 {sum(tool_counter.values())} 次)")
+        if key_analyses:
+            parts.append("最近进展: " + "; ".join(key_analyses[-3:]))
         if important_results:
-            parts.append(f"重要结果: {'; '.join(important_results[:2])}")
+            parts.append("重要结果: " + "; ".join(important_results[-2:]))
+        parts.append("（更早的细节已压缩；需要准确内容时用 read_file / search_files 重新查看，不要凭摘要猜测代码）")
         return "\n".join(parts)
 
 
@@ -3644,6 +3755,7 @@ class MainAgent:
             self._save_state(force=False)
 
         if machine_fail_msgs:
+            ver["machine_ever_failed"] = True
             mp_key = f"machine_push_{fp}"
             mp_n = int(ver.get(mp_key, 0) or 0)
             if mp_n < 2 and int(ver.get("total_gate_pushbacks", 0) or 0) < 12:
@@ -3661,7 +3773,18 @@ class MainAgent:
                 events.append({"type": "status", "message": f"机器验收发现 {len(machine_fail_msgs)} 项问题，打回让它修…"})
                 return False, push, "", events
         unresolved = list(machine_fail_msgs)
-        do_review = bool(getattr(settings, "deep_review", True)) and (bool(apk_rels) or bool(valid_html)) and not machine_fail_msgs
+        # 独立审查员只在「高价值交付」上调用，省请求：
+        #   ① 创作类任务（游戏/APK/从零做的应用或网页）——质量收益最大；
+        #   ② 或机器验收曾经失败过（刚被打回修过）——需要独立复核是否真的修好。
+        # 普通小工具页且机器验收一次通过时，浏览器冒烟 + 接线检查已经够用，不再多花 1~3 次模型请求。
+        _machine_ever_failed = bool(ver.get("machine_ever_failed"))
+        _high_value = bool(expect_game or expect_apk or ver.get("creation_task"))
+        do_review = (
+            bool(getattr(settings, "deep_review", True))
+            and (bool(apk_rels) or bool(valid_html))
+            and not machine_fail_msgs
+            and (_high_value or _machine_ever_failed)
+        )
         review_suggestions: list[str] = []
         if do_review and ver.get("review_passed_fp") != fp:
             review_round = (int(ver.get("review_rounds_for_fp", 0)) + 1) if ver.get("review_fp") == fp else 1

@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -108,9 +109,9 @@ def write_text_keep(p: Path, text: str, encoding: str = "utf-8", newline: str = 
     p.write_bytes(payload)
 
 
-async def read_file(path: str, offset: int = 0, limit: Optional[int] = None, project_path: Optional[Path] = None) -> str:
+async def _read_one(path: str, offset: int = 0, limit: Optional[int] = None, project_path: Optional[Path] = None) -> str:
     """
-    读取文件内容，支持分页
+    读取单个文件内容，支持分页
     offset: 起始行号（从0开始）
     limit: 读取行数（None表示读取到文件末尾，但最多2000行）
     """
@@ -167,6 +168,50 @@ async def read_file(path: str, offset: int = 0, limit: Optional[int] = None, pro
         return f"{info}\n\n{result}"
     except Exception as e:
         return f"读取失败: {str(e)}"
+
+
+async def read_file(
+    path: str = "",
+    offset: int = 0,
+    limit: Optional[int] = None,
+    project_path: Optional[Path] = None,
+    paths=None,
+) -> str:
+    """
+    读取文件内容，支持分页，支持一次读多个文件（省轮次）。
+    path: 单个文件路径；paths: 多个文件路径（数组，或逗号/换行分隔的字符串，最多一次 6 个）。
+    多个文件共用同一组 offset/limit（默认整文件，大文件仍按 _read_one 的规则截断）。
+    """
+    targets: list[str] = []
+    if paths:
+        if isinstance(paths, str):
+            raw_items = re.split(r"[,\n;]+", paths)
+        elif isinstance(paths, (list, tuple)):
+            raw_items = [str(x) for x in paths]
+        else:
+            raw_items = [str(paths)]
+        for item in raw_items:
+            s = item.strip().strip('"').strip("'")
+            if s and s not in targets:
+                targets.append(s)
+    if path:
+        p0 = str(path).strip()
+        if p0 and p0 not in targets:
+            targets.insert(0, p0)
+    if not targets:
+        return "错误: 缺少 path 或 paths 参数（读单个文件传 path，一次读多个文件传 paths 数组）"
+    if len(targets) == 1:
+        return await _read_one(targets[0], offset, limit, project_path)
+
+    max_files = 6
+    parts: list[str] = []
+    for t in targets[:max_files]:
+        parts.append(await _read_one(t, offset, limit, project_path))
+    if len(targets) > max_files:
+        parts.append(
+            f"...(一次最多读 {max_files} 个文件，其余 {len(targets) - max_files} 个未读：{', '.join(targets[max_files:])})"
+        )
+    return ("\n\n" + "─" * 32 + "\n\n").join(parts)
 
 
 def _line_no_hits(content: str, needle: str) -> list[int]:
@@ -609,15 +654,23 @@ read_file.schema = lambda: {
     "type": "function",
     "function": {
         "name": "read_file",
-        "description": "读取文件内容，支持分页。大文件请用 offset/limit 分段读取。",
+        "description": (
+            "读取文件内容，支持分页。大文件请用 offset/limit 分段读取。"
+            "一次要读多个文件时用 paths 数组一次传完（最多 6 个，省得一轮只读一个文件）。"
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "文件路径（相对项目根目录）"},
+                "path": {"type": "string", "description": "单个文件路径（相对项目根目录）；与 paths 二选一"},
+                "paths": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "一次读多个文件时的路径数组（最多 6 个），每个文件共用 offset/limit",
+                },
                 "offset": {"type": "integer", "description": "起始行号（从 0 开始）。默认 0"},
                 "limit": {"type": "integer", "description": "读取行数，默认 2000，最大 2000"},
             },
-            "required": ["path"],
+            "required": [],
         },
     },
 }

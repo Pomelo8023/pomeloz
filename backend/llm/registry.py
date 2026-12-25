@@ -134,6 +134,25 @@ class ProviderRegistry:
         else:
             loop.create_task(_close_all())
 
+    def _expand_fallback_names(self, provider_section: str, primary_name: str, fallback_names: list) -> list:
+        """备用模型池：路由里显式写的降级链在前，同分组里其它「已启用且配了 Key」的模型自动补在后面。
+
+        这样用户只要在设置里多启用一个可用模型，主模型被限流/Key 失效时就会自动兜底，
+        不需要手改 yaml。
+        """
+        section = self._config.get(provider_section, {}) or {}
+        names: list[str] = []
+        for n in [*(fallback_names or []), *list(section.keys())]:
+            if not n or n == primary_name or n in names:
+                continue
+            cfg = section.get(n) or {}
+            if not cfg.get("enabled"):
+                continue
+            if n not in ("ollama", "ollama_vision") and not self._get_api_key(cfg):
+                continue
+            names.append(n)
+        return names
+
     def get_resilient_client(self, task_type: str) -> Optional[ResilientChatClient]:
         """
         获取带断点续传的客户端 - 根据任务类型路由
@@ -184,7 +203,8 @@ class ProviderRegistry:
         if not primary:
             return None
 
-        # 创建 fallback clients
+        # 创建 fallback clients（路由显式降级链 + 同分组其它已启用的模型，自动当作备用池）
+        fallback_names = self._expand_fallback_names(provider_section, primary_name, fallback_names)
         fallbacks = []
         for fb_name in fallback_names:
             fb_config = self._config.get(provider_section, {}).get(fb_name, {})
@@ -227,7 +247,7 @@ class ProviderRegistry:
                 primary_name = route.get("primary", "agnes")
                 fallback_names = [route.get("fallback", "glm")]
                 reason = f"混合模式：{task_type} 归类为云端任务"
-        fallback_names = [n for n in fallback_names if n and n != primary_name]
+        fallback_names = self._expand_fallback_names(provider_section, primary_name, fallback_names)
 
         def _info(name: str) -> dict:
             cfg = self._config.get(provider_section, {}).get(name, {}) or {}

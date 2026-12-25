@@ -93,3 +93,11 @@ def test_house_rules_cover_interaction_and_reporting_gaps():
     assert "引号必须成对" in HOUSE_RULES and "当前筛选结果" in HOUSE_RULES
     assert "汇总口径" in HOUSE_RULES and "示例数字" in HOUSE_RULES
     assert "临时验证脚本" in HOUSE_RULES
+
+
+def test_house_rules_push_parallel_calls_and_first_time_right():
+    """省请求：放开一轮并行多工具 + 一次成型，不再有「一次只调一个工具」的自我限制。"""
+    assert "并行调用" in HOUSE_RULES
+    assert "一次成型" in HOUSE_RULES
+    for h in _tool_harnesses():
+        assert "一次只调一个工具" not in (h.model_notes or ""), h.name

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     auto_approve_file_ops: bool = True  # 自动批准文件操作（write/edit/batch_edit）
     auto_approve_shell: bool = True  # 自动批准 shell 命令（危险！）
     deep_review: bool = True  # 交付前独立审查员（游戏/网页/APK 默认开启）
+    # 长对话压缩摘要是否调用模型（默认关：本地关键词摘要零请求；打开后每轮多 1 次模型请求）
+    compact_llm_summary: bool = False
     confirmation_window_minutes: int = 0  # 确认窗口（分钟），0 表示每次都确认，>0 表示确认后 N 分钟内自动批准
     auto_commit: bool = False  # 任务结束后自动 git commit（默认关闭，避免把无关文件提交进用户仓库）
 
@@ -94,6 +96,7 @@ MUTABLE_SETTINGS = {
     "auto_approve_file_ops",
     "auto_approve_shell",
     "deep_review",
+    "compact_llm_summary",
     "confirmation_window_minutes",
     "auto_commit",
     "enable_file_tools",

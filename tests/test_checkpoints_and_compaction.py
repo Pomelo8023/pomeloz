@@ -96,14 +96,47 @@ def _agent_with_history():
     return agent
 
 
-def test_compaction_uses_model_summary():
+def test_compaction_uses_model_summary(monkeypatch):
+    from backend.config.settings import settings
+    monkeypatch.setattr(settings, "compact_llm_summary", True)
     agent = _agent_with_history()
     out = R(agent._maybe_compact(10, 4, _FakeLLM()))
     assert any("模型压缩" in str(m.get("content")) for m in out)
     assert len(out) < len(agent.task.messages)  # 只压缩副本
 
 
-def test_compaction_falls_back_on_model_error():
+def test_compaction_defaults_to_local_summary_without_any_llm_call(monkeypatch):
+    """默认压缩不调模型：省掉长任务每轮 1 次摘要请求。"""
+    from backend.config.settings import settings
+    monkeypatch.setattr(settings, "compact_llm_summary", False)
+    agent = _agent_with_history()
+    calls = {"n": 0}
+
+    class _Counting:
+        async def chat(self, messages, **kw):
+            calls["n"] += 1
+            return "模型摘要"
+
+    out = R(agent._maybe_compact(10, 4, _Counting()))
+    assert calls["n"] == 0
+    assert any("本地摘要" in str(m.get("content")) for m in out)
+
+
+def test_keyword_summary_lists_touched_files_and_recent_progress():
+    agent = _agent_with_history()
+    agent.task.messages.append({"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": '{"path":"src/game.js","content":"x"}'}},
+        {"id": "c2", "type": "function", "function": {"name": "batch_edit", "arguments": '{"edits":[{"path":"index.html","old_str":"a","new_str":"b"}]}'}},
+    ]})
+    s = agent._keyword_summary(agent.task.messages)
+    assert "本地摘要" in s
+    assert "src/game.js" in s and "index.html" in s
+    assert "write_file×1" in s and "batch_edit×1" in s
+
+
+def test_compaction_falls_back_on_model_error(monkeypatch):
+    from backend.config.settings import settings
+    monkeypatch.setattr(settings, "compact_llm_summary", True)
     agent = _agent_with_history()
     out = R(agent._maybe_compact(10, 4, _FailLLM()))
     assert any("历史对话摘要" in str(m.get("content")) for m in out)
@@ -127,7 +160,9 @@ def test_old_tool_result_still_truncated_in_prompt():
     assert "OLD_TAIL" not in old_sent and "已截断" in old_sent
 
 
-def test_compaction_cache_reused():
+def test_compaction_cache_reused(monkeypatch):
+    from backend.config.settings import settings
+    monkeypatch.setattr(settings, "compact_llm_summary", True)
     agent = _agent_with_history()
     agent._compact_cache = None
     calls = {"n": 0}

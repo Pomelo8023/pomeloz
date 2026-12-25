@@ -84,16 +84,47 @@ class OpenAICompatClient(LLMClient):
             if now >= self._key_cooldown_until[k]:
                 self._current_key_idx = idx
                 return k
-        # 都在冷却，返回第一个
-        return self.api_keys[0]
+        # 都在冷却：挑最早恢复的那个（而不是固定第一个，避免死磕刚被限流的 key）
+        k = min(self.api_keys, key=lambda x: self._key_cooldown_until.get(x, 0.0))
+        self._current_key_idx = self.api_keys.index(k)
+        return k
 
     def _on_key_success(self, key: str):
         self._key_failures[key] = 0
+        self._key_cooldown_until[key] = 0.0
 
-    def _on_key_failure(self, key: str):
+    def _on_key_failure(self, key: str, err: Optional[BaseException] = None):
         self._key_failures[key] = self._key_failures.get(key, 0) + 1
+        now = time.time()
+        status = getattr(err, "status_code", None)
+        resume_at = getattr(err, "resume_at", None)
+        retry_after = getattr(err, "retry_after", None)
+        auth_failed = bool(getattr(err, "auth_error", False)) or status in (401, 403)
+        if auth_failed:
+            # Key 无效：直接长冷却，不要拿坏 Key 反复试错
+            self._key_cooldown_until[key] = now + 3600
+            self._key_failures[key] = 0
+            logger.warning(f"Key 鉴权失败，进入 1 小时冷却: ...{key[-6:]}")
+            return
+        if status == 429:
+            # 优先按服务端给的恢复时间冷却（Retry-After 或 "Try again after HH:MM:SS"）
+            until = None
+            if resume_at:
+                until = min(float(resume_at) + 3.0, now + 24 * 3600)
+            elif retry_after:
+                try:
+                    until = now + min(float(retry_after) + 1.0, 24 * 3600)
+                except Exception:
+                    until = None
+            if until and until > now:
+                self._key_cooldown_until[key] = until
+                self._key_failures[key] = 0
+                logger.warning(
+                    f"Key 被限流，冷却到 {time.strftime('%H:%M:%S', time.localtime(until))}: ...{key[-6:]}"
+                )
+                return
         if self._key_failures[key] >= self._max_failures:
-            self._key_cooldown_until[key] = time.time() + self._cooldown_sec
+            self._key_cooldown_until[key] = now + self._cooldown_sec
             self._key_failures[key] = 0
             logger.warning(f"Key 进入冷却 {self._cooldown_sec}s: ...{key[-6:]}")
 
@@ -118,12 +149,47 @@ class OpenAICompatClient(LLMClient):
             await resp.aread()
         except Exception:
             pass
-        body = ''
+        full_body = ''
         try:
-            body = (resp.text or '')[:600]
+            full_body = resp.text or ''
         except Exception:
-            pass
-        raise RuntimeError(f'LLM HTTP {resp.status_code} from {self._model_name}: {body}')
+            try:
+                full_body = (resp.content or b'').decode('utf-8', 'replace')
+            except Exception:
+                pass
+        body = full_body[:600]
+        status = int(getattr(resp, 'status_code', 0) or 0)
+        retry_after = None
+        resume_at = None
+        headers = getattr(resp, 'headers', None) or {}
+        try:
+            ra = headers.get('retry-after') or headers.get('Retry-After')
+        except Exception:
+            ra = None
+        if ra:
+            try:
+                retry_after = max(0.0, float(ra))
+            except Exception:
+                try:
+                    from email.utils import parsedate_to_datetime
+                    retry_after = max(0.0, parsedate_to_datetime(ra).timestamp() - time.time())
+                except Exception:
+                    retry_after = None
+        if status == 429 or 'try again after' in full_body.lower():
+            from backend.llm.errors import parse_resume_time
+            resume_at = parse_resume_time(full_body)
+            if retry_after is None and resume_at is not None:
+                retry_after = max(0.0, resume_at - time.time())
+        from backend.llm.errors import LLMHTTPError
+        raise LLMHTTPError(
+            f'LLM HTTP {status} from {self._model_name}: {body}',
+            status_code=status,
+            retry_after=retry_after,
+            resume_at=resume_at,
+            provider=self._provider_name,
+            model=self._model_name,
+            auth_error=status in (401, 403),
+        )
 
     def _build_payload(
         self,
@@ -190,7 +256,7 @@ class OpenAICompatClient(LLMClient):
                     return
             except Exception as e:
                 last_err = e
-                self._on_key_failure(key)
+                self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
                 continue
         raise last_err
@@ -239,7 +305,7 @@ class OpenAICompatClient(LLMClient):
                 return {"content": "", "tool_calls": [], "finish_reason": "error", "usage": {}}
             except Exception as e:
                 last_err = e
-                self._on_key_failure(key)
+                self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
                 continue
         raise last_err
@@ -328,7 +394,7 @@ class OpenAICompatClient(LLMClient):
                     }
             except Exception as e:
                 last_err = e
-                self._on_key_failure(key)
+                self._on_key_failure(key, e)
                 self._current_key_idx = (self._current_key_idx + 1) % len(self.api_keys)
                 continue
         raise last_err
