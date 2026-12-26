@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Optional
 
@@ -644,6 +645,123 @@ async def _run_cmd(argv: list[str], cwd: Optional[Path] = None, timeout: int = 6
 
 
 # ---------------------------------------------------------------------------
+# APK 图标 / 自适应图标 / 屏幕方向 检查（真实事故：所有 APK 共用同一张写死的模板图撞脸、
+# 无自适应图标被缩成小白圈小图、横版游戏没锁横屏竖着打开只占一条）
+# ---------------------------------------------------------------------------
+_PNG_SIG = b"\x89PNG\r\n\x1a\n"
+_LEGACY_ICON_DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+_ORIENTATION_ENUM = {
+    0: "landscape", 1: "portrait", 2: "user", 3: "behind", 4: "sensor", 5: "nosensor",
+    6: "sensorLandscape", 7: "sensorPortrait", 8: "reverseLandscape", 9: "reversePortrait",
+    10: "fullSensor", 11: "userLandscape", 12: "userPortrait", 13: "fullUser", 14: "locked",
+    -1: "unspecified",
+}
+
+
+def _png_size(data: bytes) -> Optional[tuple[int, int]]:
+    if len(data) < 24 or data[:8] != _PNG_SIG or data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def _density_of_dir(entry: str) -> str:
+    """res/mipmap-mdpi-v4/ic_launcher.png → mdpi。"""
+    parts = entry.split("/")
+    seg = parts[1] if len(parts) > 1 else ""
+    bits = seg.split("-")
+    return bits[1] if len(bits) > 1 else seg
+
+
+def _build_meta_of(apk_dir: Path) -> dict:
+    try:
+        data = json.loads((apk_dir / ".pomeloz-build.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _find_duplicate_icon_apk(apk_path: Path, root: Path, entry: str, icon_bytes: bytes) -> Optional[str]:
+    """同工程里别的 APK 用了与当前 xxxhdpi 图标完全相同的字节 → 撞脸（不同应用共用同一张模板图）。"""
+    my_pkg = str(_build_meta_of(apk_path.parent).get("package_name") or "")
+    my_crc = zlib.crc32(icon_bytes) & 0xFFFFFFFF
+    try:
+        peers = [
+            f for f in _iter_files_safe(root, max_dirs=2500)
+            if f.suffix.lower() == ".apk" and f.resolve() != apk_path.resolve()
+            and f.name.lower() not in _APK_INTERMEDIATE_NAMES
+        ]
+    except Exception:
+        return None
+    checked = 0
+    for peer in peers:
+        if checked >= 25:
+            break
+        checked += 1
+        try:
+            if peer.stat().st_size < 4096 or peer.stat().st_size > 120 * 1024 * 1024:
+                continue
+            peer_pkg = str(_build_meta_of(peer.parent).get("package_name") or "")
+            if my_pkg and peer_pkg and peer_pkg == my_pkg:
+                continue  # 同一个应用的重复产物（新旧版本），不算撞脸
+            with zipfile.ZipFile(peer, "r") as pz:
+                try:
+                    info = pz.getinfo(entry)
+                except KeyError:
+                    continue
+                if info.file_size != len(icon_bytes) or info.CRC != my_crc:
+                    continue
+                if pz.read(entry) != icon_bytes:
+                    continue
+            return peer.name
+        except Exception:
+            continue
+    return None
+
+
+def _aapt2_bin() -> Optional[Path]:
+    bt = find_build_tools().get("build_tools")
+    if not bt:
+        return None
+    cand = Path(bt) / ("aapt2.exe" if os.name == "nt" else "aapt2")
+    return cand if cand.is_file() else None
+
+
+async def _dump_screen_orientation(apk: Path) -> Optional[tuple[str, str]]:
+    """用 aapt2 dump xmltree 读 AndroidManifest 的 (screenOrientation, package)；环境缺 aapt2 返回 None 跳过。"""
+    aapt2 = _aapt2_bin()
+    if not aapt2:
+        return None
+    rc, out = await _run_cmd(
+        [str(aapt2), "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml"],
+        cwd=apk.parent, timeout=45,
+    )
+    if rc != 0 or not out:
+        return None
+    pkg_m = re.search(r'package="([^"]+)"', out)
+    pkg = pkg_m.group(1) if pkg_m else ""
+    # aapt2 34 输出形如：A: ...:screenOrientation(0x0101001e)=0 （部分版本会带 (type 0x12)0x0）
+    m = re.search(
+        r"screenOrientation\(0x[0-9a-fA-F]+\)\s*=\s*(?:\(type 0x[0-9a-fA-F]+\))?\s*(0x[0-9a-fA-F]+|-?\d+)",
+        out,
+    )
+    if m:
+        raw = m.group(1)
+        try:
+            val = int(raw, 16) if raw.lower().startswith("0x") else int(raw)
+        except Exception:
+            return None
+        if val > 0x7FFFFFFF:
+            val -= 0x100000000
+        return _ORIENTATION_ENUM.get(val, str(val)), pkg
+    m2 = re.search(r"screenOrientation\([^)]*\)=\"([A-Za-z]+)\"", out)
+    if m2:
+        return m2.group(1), pkg
+    if "E: activity" in out or "activity" in out:
+        return "unspecified", pkg
+    return None
+
+
+# ---------------------------------------------------------------------------
 # APK 综合验收工具：zip 完整性 + 大小 + 签名 + 包内 HTML 真实浏览器冒烟 + Java 雷区
 # ---------------------------------------------------------------------------
 async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout: int = 120) -> str:
@@ -665,6 +783,7 @@ async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout:
     if size < 4096:
         failed.append(f"APK 体积只有 {size} 字节（小于最小正常包 4KB），极可能是空压缩包或打包中间产物")
 
+    bundled_html_text = ""
     if size >= 22:
         try:
             with zipfile.ZipFile(p, "r") as zf:
@@ -684,6 +803,63 @@ async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout:
                     failed.append("压缩包 assets/ 目录下没有任何 HTML 文件")
                 else:
                     lines.append(f"ZIP 结构有效，共 {len(names)} 个条目，内嵌网页：{', '.join(assets_html)}")
+
+                # —— 桌面图标：5 档密度齐全且尺寸正确、PNG 合法；Android 8+ 自适应图标；不同 APK 不撞脸 ——
+                icon_entries = [n for n in names if re.match(r"^res/mipmap-[^/]+/ic_launcher\.png$", n)]
+                found_density: dict[str, tuple[int, int, int]] = {}
+                for n in icon_entries:
+                    try:
+                        data = zf.read(n)
+                    except Exception:
+                        failed.append(f"桌面图标 {n} 读取失败")
+                        continue
+                    dens = _density_of_dir(n)
+                    wh = _png_size(data)
+                    if wh is None:
+                        failed.append(f"桌面图标 {n} 不是合法 PNG（损坏或只是占位字节）")
+                        continue
+                    found_density[dens] = (wh[0], wh[1], len(data))
+                bad_density: list[str] = []
+                for dens, exp in _LEGACY_ICON_DENSITIES.items():
+                    if dens not in found_density:
+                        bad_density.append(f"缺 {dens}({exp}px)")
+                    else:
+                        w, h, sz = found_density[dens]
+                        if w != exp or h != exp:
+                            bad_density.append(f"{dens} 尺寸 {w}x{h}（应为 {exp}x{exp}）")
+                        elif sz < 100:
+                            bad_density.append(f"{dens} 图标仅 {sz} 字节（疑似空占位图）")
+                if bad_density:
+                    failed.append(
+                        "桌面图标不合格：" + "；".join(bad_density)
+                        + "。请用 build_web_apk 重新打包（会自动生成 5 档真实 PNG 图标），不要手敲 aapt2"
+                    )
+                elif found_density:
+                    lines.append("桌面图标：5 档 PNG 齐全且尺寸正确（mdpi 48 / hdpi 72 / xhdpi 96 / xxhdpi 144 / xxxhdpi 192）")
+                adaptive_entries = [
+                    n for n in names if re.match(r"^res/mipmap-anydpi[^/]*/ic_launcher\.xml$", n)
+                ]
+                if not adaptive_entries:
+                    failed.append(
+                        "缺少 Android 8+ 自适应图标（res/mipmap-anydpi-v26/ic_launcher.xml）："
+                        "没有它，手机桌面会把传统图标缩成白圈里的小图；请用 build_web_apk 重新打包"
+                    )
+                else:
+                    lines.append("自适应图标：存在 mipmap-anydpi-v26/ic_launcher.xml（Android 8+ 桌面按系统遮罩正常显示）")
+                    xxx_entry = next((n for n in icon_entries if "xxxhdpi" in _density_of_dir(n)), "")
+                    if xxx_entry and not bad_density:
+                        try:
+                            icon_bytes = zf.read(xxx_entry)
+                            dup = _find_duplicate_icon_apk(p, root, xxx_entry, icon_bytes)
+                            if dup:
+                                failed.append(
+                                    f"桌面图标与同工程另一个 APK（{dup}）完全一致（不同应用撞脸）："
+                                    "请用 build_web_apk 重新打包（会按应用名生成专属图标），或准备专属图标图片传 icon_path"
+                                )
+                            else:
+                                lines.append(f"图标唯一性：同工程其它 APK 未发现相同图标（xxxhdpi 图标 {len(icon_bytes)} 字节）")
+                        except Exception:
+                            pass
 
                 # 提取 assets/ 内网页到临时目录跑真实无头浏览器检查（不仅查压缩包结构）
                 if assets_html and not bad:
@@ -725,6 +901,8 @@ async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout:
                                 htxt = html_file.read_text(encoding="utf-8", errors="replace")
                             except Exception:
                                 htxt = ""
+                            if not bundled_html_text:
+                                bundled_html_text = htxt
                             # 自动识别小游戏（不再只认 canvas + 英文关键词）：是游戏就启用玩法活性检查，
                             # 模型打包时不用额外记住 expect_game 这个开关
                             is_game_html = looks_like_game(htxt)
@@ -738,6 +916,43 @@ async def verify_apk(apk_path: str, project_path: Optional[str] = None, timeout:
                                 failed.append(f"包内网页 {n} 浏览器/逻辑接线检查未通过（详见上方报告）")
         except zipfile.BadZipFile:
             failed.append("文件不是合法的 ZIP/APK 格式")
+
+    # 屏幕方向：读 AndroidManifest 的 screenOrientation；横版游戏没锁横屏直接判不合格
+    orient_dump = await _dump_screen_orientation(p)
+    if orient_dump is not None:
+        apk_orientation, apk_pkg = orient_dump
+        if apk_orientation in ("landscape", "portrait"):
+            lines.append(f"屏幕方向：已锁定 {apk_orientation}")
+        else:
+            wide_canvas: Optional[tuple[int, int]] = None
+            for m in re.finditer(r"canvas (\d+)x(\d+)", "\n".join(lines)):
+                try:
+                    cw, ch = int(m.group(1)), int(m.group(2))
+                except Exception:
+                    continue
+                if ch > 0 and cw / ch >= 1.3:
+                    wide_canvas = (cw, ch)
+                    break
+            if wide_canvas is None and bundled_html_text:
+                try:
+                    from backend.tools.apk_builder import _detect_canvas_ratio
+                    r_ratio = _detect_canvas_ratio(bundled_html_text)
+                    if r_ratio and r_ratio >= 1.3:
+                        wide_canvas = (0, 0)
+                except Exception:
+                    pass
+            meta_here = _build_meta_of(p.parent)
+            explicit_sensor = (
+                bool(apk_pkg) and str(meta_here.get("package_name") or "") == apk_pkg
+                and str(meta_here.get("orientation") or "") == "unspecified"
+            )
+            if wide_canvas is not None and not explicit_sensor:
+                failed.append(
+                    "横版游戏 APK 没有锁定横屏（AndroidManifest 里没有 android:screenOrientation）："
+                    "手机竖着打开只占屏幕一小条、上下大片黑边；请用 build_web_apk 重新打包（会自动检测横版画布并锁横屏）"
+                )
+            else:
+                lines.append(f"屏幕方向：未锁定（{apk_orientation}，跟随系统旋转）")
 
     # 验签：apksigner verify（v1/v2/v3 全查）
     signer = _apksigner_cmd()
@@ -827,7 +1042,8 @@ apk_verify_tool.schema = _make_async_tool_schema(
     "apk_verify",
     (
         "验收 APK 交付物（交付 APK 前强烈建议主动调用，或系统会自动验收）：检查文件非空且 ZIP CRC 完整、"
-        "apksigner 签名有效、解压包内 HTML 用无头浏览器真实运行并检查 JS 逻辑接线（死函数/未调用函数）、"
+        "5 档桌面图标齐全且尺寸正确、存在 Android 8+ 自适应图标、与同工程其它 APK 不撞图、屏幕方向锁定与横版游戏匹配、"
+        "apksigner 签名有效、解压包内 HTML 用无头浏览器真实运行并检查 JS 逻辑接线（死函数/未调用函数）与手机竖屏/横屏画布占屏比、"
         "检查同工程 Java 壳的返回键空指针等雷区。apksigner 过≠游戏能玩，必须用这个检查游戏本身。"
     ),
     {"apk_path": {"type": "string", "description": "APK 文件路径（相对项目根目录或绝对路径）"}},

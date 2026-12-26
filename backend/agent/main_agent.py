@@ -1030,22 +1030,31 @@ class MainAgent:
         }
 
         async def _build_web_apk_tool(html_path: str = "index.html", output_path: str = "", app_name: str = "",
-                                      package_name: str = "com.pomeloz.game", timeout: int = 240, **kw):
+                                      package_name: str = "com.pomeloz.game", icon_path: str = "",
+                                      orientation: str = "auto", timeout: int = 240, **kw):
             return await self._tool_build_web_apk(
                 html_path=html_path or "index.html", output_path=output_path, app_name=app_name,
-                package_name=package_name or "com.pomeloz.game", timeout=timeout, **kw)
+                package_name=package_name or "com.pomeloz.game", icon_path=icon_path or "",
+                orientation=orientation or "auto", timeout=timeout, **kw)
         _build_web_apk_tool.schema = {
             "type": "function",
             "function": {
                 "name": "build_web_apk",
-                "description": "把网页版 HTML 一键打包成已签名、可直接安装的安卓 APK（自动生成 5 档图标与安全的 WebView 原生壳，支持自动收集同目录本地 js/css/图片；这是工具调用不是 shell 命令）。",
+                "description": (
+                    "把网页版 HTML 一键打包成已签名、可直接安装的安卓 APK（工具调用，不是 shell 命令）。"
+                    "自动生成 5 档图标 + Android 8+ 自适应图标（默认按 app_name 生成专属配色/图案，不同游戏不撞脸；也可传 icon_path 用专属图片）、"
+                    "沉浸式全屏 WebView 原生壳、按画布宽高比自动锁横屏/竖屏（横版游戏竖着打开不会缩成一条）、"
+                    "自动收集同目录本地 js/css/图片，并在返回里内嵌包内网页的浏览器冒烟验收报告。"
+                ),
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "html_path": {"type": "string", "description": "入口 HTML 文件路径（相对项目目录或绝对路径），如 index.html 或 飞机大战.html"},
                         "output_path": {"type": "string", "description": "输出 APK 路径，留空则默认与 HTML 同名（如 index.apk）", "default": ""},
-                        "app_name": {"type": "string", "description": "桌面应用显示名称，如 飞机大战", "default": ""},
-                        "package_name": {"type": "string", "description": "安卓包名，默认 com.pomeloz.game", "default": "com.pomeloz.game"},
+                        "app_name": {"type": "string", "description": "桌面应用显示名称，如 飞机大战；没传 icon_path 时图标配色与图案由它决定", "default": ""},
+                        "package_name": {"type": "string", "description": "安卓包名，默认 com.pomeloz.game（不同游戏请用不同包名，否则会互相覆盖安装）", "default": "com.pomeloz.game"},
+                        "icon_path": {"type": "string", "description": "可选：专属桌面图标图片（正方形 PNG/JPG/WebP，建议 512×512 以上）。不传时自动找 HTML 同目录的 icon.png/logo.png；再没有就按 app_name 生成专属默认图标。", "default": ""},
+                        "orientation": {"type": "string", "enum": ["auto", "landscape", "portrait", "sensor"], "description": "屏幕方向：auto（默认，游戏按画布宽高比自动锁横屏/竖屏）、landscape、portrait、sensor（不锁方向）", "default": "auto"},
                         "timeout": {"type": "integer", "description": "超时秒数，默认 240", "default": 240},
                     },
                     "required": ["html_path"],
@@ -1059,7 +1068,7 @@ class MainAgent:
             "type": "function",
             "function": {
                 "name": "apk_verify",
-                "description": "独立验收已生成的 APK：检查 ZIP 完整性、apksigner 签名证书、5 档图标、原生壳返回键/JS/DOM 存储安全，并把包内嵌网页跑浏览器冒烟（工具调用，非 shell 命令）。",
+                "description": "独立验收已生成的 APK：检查 ZIP 完整性、5 档图标与 Android 8+ 自适应图标、与同工程其它 APK 不撞图、屏幕方向锁定是否匹配横版/竖版画布、apksigner 签名证书、原生壳返回键/JS/DOM 存储安全，并把包内嵌网页跑浏览器冒烟（工具调用，非 shell 命令）。",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -3399,10 +3408,12 @@ class MainAgent:
         return await run_script(code=code, language=language, timeout=timeout, project_path=self.project_path)
 
     async def _tool_build_web_apk(self, html_path: str = "", output_path: str = "", app_name: str = "",
-                                  package_name: str = "com.pomeloz.game", timeout: int = 240, **kw) -> str:
+                                  package_name: str = "com.pomeloz.game", icon_path: str = "",
+                                  orientation: str = "auto", timeout: int = 240, **kw) -> str:
         from backend.tools.apk_builder import build_web_apk
         return await build_web_apk(html_path=html_path, output_path=output_path, app_name=app_name,
-                                   package_name=package_name, project_path=self.project_path, timeout=timeout)
+                                   package_name=package_name, project_path=self.project_path,
+                                   icon_path=icon_path, orientation=orientation, timeout=timeout)
 
     async def _tool_apk_verify(self, apk_path: str = "", **kw) -> str:
         from backend.agent.task_verification import verify_apk

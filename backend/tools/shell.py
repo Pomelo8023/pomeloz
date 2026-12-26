@@ -879,7 +879,7 @@ def _manual_apk_shell_hint(command: str) -> str:
     return (
         "[命令未执行：已拦截手动 APK 编译链，改用一键打包工具]\n"
         "手写 aapt2/javac/d8/zipalign 脚本极易因 R.java 未加入编译、d8.bat 调用方式、虚拟映射盘符等问题反复报错耗尽步数（实测曾空耗 90+ 步仍未交付）。\n"
-        "正确做法：直接在工具调用（function calling）中发起 `build_web_apk` 工具（不是 shell 命令！），参数传 html_path 和 app_name——它会自动收集 HTML 同目录外链的 game.js/style.css/图片一起打进 assets、生成 5 档图标和内置 WebView 原生壳、自动签名并自检；\n"
+        "正确做法：直接在工具调用（function calling）中发起 `build_web_apk` 工具（不是 shell 命令！），参数传 html_path、app_name、独立 package_name——它会自动收集 HTML 同目录外链的 game.js/style.css/图片一起打进 assets、生成专属 5 档图标 + Android 8+ 自适应图标（有 icon.png 自动用，传 icon_path 指定）、按画布宽高比自动锁横屏/竖屏、沉浸式全屏 WebView 原生壳、自动签名并自检；\n"
         "若 `build_web_apk` 返回报错，按它的具体报错信息修复（如缺少工具链、HTML 报错），或用 `apk_verify` 工具复核产物。\n"
         "（仅当用户任务本身就是开发/调试 APK 构建工具链时，才可在命令中显式加 `$env:POMELOZ_ALLOW_MANUAL_APK='1'` 绕过此拦截。）"
     )

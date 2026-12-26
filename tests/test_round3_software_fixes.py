@@ -44,11 +44,19 @@ def test_verify_apk_builtin_template_and_html_subdir(tmp_path, monkeypatch):
     # 同目录放一个无关的危险 .java 文件，也不应误伤 build_web_apk 包
     (tmp_path / "SampleOld.java").write_text("class MainActivity { void onBackPressed(){ findViewById(0); } }", encoding="utf-8")
     apk = tmp_path / "game.apk"
+    from backend.tools.apk_builder import _encode_png
+
+    def _solid_png(px):
+        return _encode_png(px, px, [bytes((200, 60, 80, 255)) * px for _ in range(px)])
+
     with zipfile.ZipFile(apk, "w") as z:
         z.writestr("AndroidManifest.xml", b"binxml")
         z.writestr("classes.dex", b"dex\n035")
         z.writestr("assets/index.html", html_txt)
         z.writestr("assets/pad.bin", b"0" * 6000)
+        z.writestr("res/mipmap-anydpi-v26/ic_launcher.xml", b"<adaptive-icon/>")
+        for dpi, px in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+            z.writestr(f"res/mipmap-{dpi}-v4/ic_launcher.png", _solid_png(px))
     (tmp_path / ".pomeloz-build.json").write_text("{}", encoding="utf-8")
 
     monkeypatch.setattr(tv, "_apksigner_cmd", lambda: ["apksigner"])

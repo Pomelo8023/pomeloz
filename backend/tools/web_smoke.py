@@ -385,6 +385,50 @@ _NODE_SCRIPT = r"""
         };
       });
     } catch (e) {}
+    // 手机真机形态（isMobile + hasTouch，竖屏 390x844 与横屏 844x390）：量游戏画布占屏比 + 是否暴露调试/键盘提示控件
+    let mobileLayout = { portrait: null, landscape: null };
+    try {
+      const mctx = await browser.newContext({
+        viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+        isMobile: true, hasTouch: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+      });
+      const mp = await mctx.newPage();
+      try { await mp.goto(pathToFileURL(process.argv[2]).href, { waitUntil: 'load', timeout: 15000 }); } catch (e) {}
+      await mp.waitForTimeout(600);
+      const measureMobile = () => mp.evaluate(() => {
+        const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0'; };
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const de = document.documentElement, bd = document.body;
+        const sw = Math.max(de.scrollWidth, bd ? bd.scrollWidth : 0);
+        const overflow = Math.max(0, sw - vw);
+        const clip = el => { const r = el.getBoundingClientRect(); const w = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)); const h = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)); return w * h; };
+        const visuals = Array.from(document.querySelectorAll('canvas, svg')).filter(vis)
+          .map(el => { const r = el.getBoundingClientRect(); return { tag: el.tagName.toLowerCase(), area: clip(el), w: Math.round(r.width), h: Math.round(r.height), ratio: r.height > 0 ? +(r.width / r.height).toFixed(2) : 0 }; })
+          .sort((a, b) => b.area - a.area);
+        const cv = visuals.find(v => v.tag === 'canvas') || visuals[0] || null;
+        const coverage = cv ? +(cv.area / Math.max(1, vw * vh)).toFixed(3) : 0;
+        const leafText = Array.from(document.querySelectorAll('body *')).filter(vis)
+          .filter(el => el.children.length === 0).map(el => (el.innerText || el.textContent || '').trim()).filter(Boolean);
+        const blockText = Array.from(document.querySelectorAll('p,div,li,span,small,kbd,button,label,td,section')).filter(vis)
+          .filter(el => el.innerText && el.innerText.trim().length <= 60).map(el => el.innerText.trim());
+        const allText = Array.from(new Set(leafText.concat(blockText))).join('\n');
+        const ranges = Array.from(document.querySelectorAll('input[type=range], input[type=checkbox], select')).filter(vis).length;
+        const dbgHits = [];
+        if (ranges > 0 && /音量|速度|节奏|难度|灵敏度|volume|speed|difficulty/i.test(allText)) dbgHits.push('range-slider');
+        const kb1 = /(按住|按|press)?\s*(空格键?|space\b|↑|↓|←|→|WASD|Esc\b)[^\n]{0,20}(移动|跳跃|重开|暂停|静音|开始|操作|控制|跳|jump|move|restart|pause|start)/i;
+        const kb2 = /键盘(操作|控制|说明|快捷键)|快捷键说明/i;
+        if (kb1.test(allText) || kb2.test(allText)) dbgHits.push('keyboard-hint');
+        const rotateHint = /横屏|旋转屏幕|rotate\s*(your\s*)?(device|screen)|landscape\s*mode|请横/i.test(allText);
+        return { vw, vh, overflow: Math.max(0, overflow), canvas: cv, coverage, dbgHits, rotateHint };
+      });
+      const portrait = await measureMobile();
+      await mp.setViewportSize({ width: 844, height: 390 });
+      await mp.waitForTimeout(400);
+      const landscape = await measureMobile();
+      mobileLayout = { portrait, landscape };
+      await mctx.close().catch(() => {});
+    } catch (e) {}
     let behavior = { clicked: false, clickedText: "", drawDelta: 0, hudChanged: false, note: "" };
     let gameSig1 = "", gameSig2 = "", gameStartedAt = 0;
     try {
@@ -586,7 +630,7 @@ _NODE_SCRIPT = r"""
     } catch (e) {
       behavior.note = "行为冒烟执行异常：" + String((e && e.message) || e);
     }
-    console.log(JSON.stringify({ ok: true, navError, errors, info, mobile, interactive, behavior }));
+    console.log(JSON.stringify({ ok: true, navError, errors, info, mobile, interactive, mobileLayout, behavior }));
   } catch (e) {
     console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e) }));
   } finally {
@@ -785,7 +829,24 @@ def looks_like_game(html: str) -> bool:
     ))
 
 
-def _polish_warnings(info: dict, mobile: dict) -> list[str]:
+_STRICT_GAME_RE = re.compile(
+    r"小游戏|开始游戏|开始冒险|得分|分数|最高分|生命|关卡|金币|敌人|敌机|玩家|贪吃蛇|飞机大战|打砖块|跑酷|塔防|"
+    r"俄罗斯方块|扫雷|消消乐|2048|game\s*over|start\s*game|score|player|lives|enemies|power[-_]?up|sprite",
+    re.I,
+)
+
+
+def _strict_game_page(html: str) -> bool:
+    """更严格的「这是游戏」判定（比 looks_like_game 严格：纯图表/画板页不算），
+    用于竖屏画布占屏比、调试控件暴露这类只对游戏成立的界面提醒，避免误伤普通网页。"""
+    low = html or ""
+    if "<canvas" not in low.lower() and "requestanimationframe" not in low.lower():
+        return False
+    return bool(_STRICT_GAME_RE.search(low))
+
+
+def _polish_warnings(info: dict, mobile: dict, mobile_layout: Optional[dict] = None,
+                     game_like: bool = False) -> list[str]:
     """移动端/可访问性细节提醒：不阻塞通过，但让模型知道还能怎么打磨。"""
     polish: list[str] = []
     if not info.get("hasViewport"):
@@ -822,6 +883,40 @@ def _polish_warnings(info: dict, mobile: dict) -> list[str]:
         items = mobile.get("lowContrastItems") or []
         detail = ("：具体为 " + "；".join(str(x) for x in items[:3])) if items else ""
         polish.append(f"有 {low_contrast} 个控件的文字/图标与背景对比度偏低，可能看不清{detail}；请调整 color 或 backgroundColor（渐变/背景图背景不参与判定，优先给纯色底或加深文字）")
+
+    # ---- 游戏专属：手机竖屏画布占屏比 + 调试/键盘提示控件暴露 ----
+    if game_like and isinstance(mobile_layout, dict):
+        portrait = mobile_layout.get("portrait") or {}
+        cv = portrait.get("canvas") or {}
+        try:
+            cov_p = float(portrait.get("coverage") or 0)
+        except Exception:
+            cov_p = 0.0
+        try:
+            ratio = float(cv.get("ratio") or 0)
+        except Exception:
+            ratio = 0.0
+        wide = bool(cv) and ratio >= 1.3
+        if wide and cov_p < 0.35 and not portrait.get("rotateHint"):
+            polish.append(
+                f"竖屏 390×844 下横版游戏画面只占屏幕约 {round(cov_p * 100)}%（画布 {cv.get('w')}×{cv.get('h')}px），"
+                "上下大片空黑、字和按钮挤成一小条：请在 HTML 里加竖屏提示遮罩"
+                "（竖屏时显示「请横屏游玩」、横屏时隐藏，用 @media (orientation: portrait) 实现），"
+                "并让画布在横屏视口下铺满（如 width:min(100vw, calc(100vh * 画布宽高比))）；"
+                "打包 APK 时 build_web_apk 会自动检测横版画布并锁横屏"
+            )
+        hits = list(portrait.get("dbgHits") or [])
+        if hits:
+            detail = []
+            if "range-slider" in hits:
+                detail.append("音量/速度/难度之类的滑杆或下拉框直接摆在主界面")
+            if "keyboard-hint" in hits:
+                detail.append("主界面写着键盘按键说明（空格/↑/WASD/按 P 暂停 之类）")
+            polish.append(
+                "主界面暴露了调试/键盘提示控件（" + "；".join(detail) + "）：触屏用户用不了、看着像测试页。"
+                "请把音量/难度等设置收进暂停或设置面板（主界面只留开始游戏等主操作），"
+                "触屏操作提示改用触控文案（如「按住左右两侧移动，点按跳跃」）"
+            )
     return polish
 
 
@@ -898,7 +993,12 @@ async def run_html_browser_smoke(
                 "或第一波延迟写成了好几秒）。请改为点击开始后 0.5~1 秒内就生成第一批可见敌机并正常运行计分/波次逻辑，改完再跑 web_smoke_check 复验"
             )
 
-    polish = _polish_warnings(info, result.get("mobile") or {})
+    polish = _polish_warnings(
+        info,
+        result.get("mobile") or {},
+        result.get("mobileLayout") or {},
+        game_like=(expect_game or _strict_game_page(html)),
+    )
     polish += _active_state_warnings(page, root, html)
     polish += _interactive_warnings(result.get("interactive") or {})
 
@@ -957,7 +1057,9 @@ def schema() -> dict:
             "name": "web_smoke_check",
             "description": (
                 "用无头浏览器以 file:// 方式打开交付的 HTML 页面，检查是否有控制台报错、"
-                "CORS 拦截、脚本缺失或空白页，并给出移动端/可访问性/对比度细节提醒。"
+                "CORS 拦截、脚本缺失或空白页，并给出移动端/可访问性/对比度细节提醒；"
+                "游戏页面还会用真实手机视口（竖屏 390×844 + 横屏 844×390）量画布占屏比（横版游戏竖屏只占一小条会提醒加「请横屏游玩」遮罩或改自适应），"
+                "并检查主界面是否暴露调试滑杆/键盘按键说明。"
                 "做网页/小游戏类任务、汇报完成前必须跑一次；有细节提醒时修完再收尾。"
             ),
             "parameters": {
