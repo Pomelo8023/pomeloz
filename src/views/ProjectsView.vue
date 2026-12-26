@@ -256,7 +256,7 @@ onMounted(() => {
 .projects-header__sub { margin: 2px 0 0; font-size: 12px; color: var(--pomelo-text-tertiary); }
 .projects-content { flex: 1; overflow-y: auto; padding: 10px 20px 44px; }
 .projects-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; color: var(--pomelo-text-secondary); }
-.projects-empty__logo { width: 76px; height: 76px; margin-bottom: 14px; opacity: 0.95; filter: drop-shadow(0 10px 24px rgba(242, 107, 42, 0.35)); }
+.projects-empty__logo { width: 76px; height: 76px; margin-bottom: 14px; opacity: 0.95; filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--pomelo-primary) 35%, transparent)); }
 .projects-empty h2 { font-size: 20px; margin: 0 0 8px; color: var(--pomelo-text); }
 .projects-empty p { font-size: var(--pomelo-fs-callout); color: var(--pomelo-text-tertiary); margin: 0 0 20px; }
 .projects-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; max-width: 980px; margin: 0 auto; align-content: start; }
@@ -277,7 +277,7 @@ onMounted(() => {
 .project-card:hover::before, .project-card.is-current::before { opacity: 1; }
 .project-card.is-current { border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent); background: linear-gradient(135deg, var(--pomelo-primary-container), transparent 60%), var(--pomelo-glass-bg); }
 .project-card:active { transform: scale(0.99); }
-.project-card--t0 { --tone-a: #FF9A4D; --tone-b: #F25B2A; }
+.project-card--t0 { --tone-a: var(--pomelo-primary-light); --tone-b: var(--pomelo-primary); }
 .project-card--t1 { --tone-a: #FFC24D; --tone-b: #E8902A; }
 .project-card--t2 { --tone-a: #7BE3BE; --tone-b: #2FA57B; }
 .project-card--t3 { --tone-a: #7CC8FF; --tone-b: #2F8FE0; }
@@ -286,8 +286,8 @@ onMounted(() => {
 .project-card__icon {
   flex-shrink: 0; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center;
   border-radius: 14px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0;
-  background: linear-gradient(135deg, var(--tone-a, #FF9A4D), var(--tone-b, #F25B2A));
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--tone-b, #F25B2A) 38%, transparent);
+  background: linear-gradient(135deg, var(--tone-a, var(--pomelo-primary-light)), var(--tone-b, var(--pomelo-primary)));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--tone-b, var(--pomelo-primary)) 38%, transparent);
 }
 .project-card__info { flex: 1; min-width: 0; }
 .project-card__top { display: flex; align-items: center; gap: 8px; min-width: 0; }

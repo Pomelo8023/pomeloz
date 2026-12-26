@@ -11,6 +11,46 @@
       </header>
 
       <div class="settings-content">
+        <!-- 外观分组：深色模式 + 主题色（默认柚子绿，可切换） -->
+        <p class="settings-group__label">外观</p>
+        <div class="settings-card">
+          <div class="settings-item">
+            <div class="settings-item__info">
+              <span class="settings-item__title">深色模式</span>
+              <span class="settings-item__subtitle">跟随系统或手动切换</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" :checked="settingsStore.darkMode" @change="settingsStore.toggleDarkMode()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="settings-divider"></div>
+          <div class="settings-item">
+            <div class="settings-item__info">
+              <span class="settings-item__title">主题色</span>
+              <span class="settings-item__subtitle">当前：{{ accentLabel }} · 点一下立即换色</span>
+            </div>
+          </div>
+          <div class="accent-picker" role="radiogroup" aria-label="主题色">
+            <button
+              v-for="a in ACCENTS"
+              :key="a.id"
+              type="button"
+              role="radio"
+              class="accent-swatch"
+              :class="{ 'is-active': settingsStore.accent === a.id }"
+              :aria-checked="settingsStore.accent === a.id"
+              :title="a.desc"
+              @click="settingsStore.setAccent(a.id)"
+            >
+              <span class="accent-swatch__dot" :style="{ background: a.color }">
+                <PomeloIcon v-if="settingsStore.accent === a.id" name="check" :size="15" />
+              </span>
+              <span class="accent-swatch__name">{{ a.label }}</span>
+            </button>
+          </div>
+        </div>
+
         <!-- 模型分组 -->
         <p class="settings-group__label">模型</p>
         <div class="settings-card">
@@ -74,17 +114,6 @@
               <span class="settings-item__subtitle">{{ settingsStore.backendUrl }}</span>
             </div>
             <PomeloIcon class="settings-item__arrow" name="chevron-right" :size="18" />
-          </div>
-          <div class="settings-divider"></div>
-          <div class="settings-item">
-            <div class="settings-item__info">
-              <span class="settings-item__title">深色模式</span>
-              <span class="settings-item__subtitle">跟随系统或手动切换</span>
-            </div>
-            <label class="switch">
-              <input type="checkbox" :checked="settingsStore.darkMode" @change="settingsStore.toggleDarkMode()" />
-              <span class="slider"></span>
-            </label>
           </div>
         </div>
 
@@ -900,11 +929,13 @@ import { useSettingsStore, type ProviderConfig } from '@/stores/settings'
 import { useProjectStore } from '@/stores/project'
 import { useChatStore } from '@/stores/chat'
 import { toast, inputDialog, confirmDialog } from '@/utils/dialog'
+import { ACCENTS, accentLabel as accentLabelOf } from '@/utils/accent'
 
 const router = useRouter()
 const settingsStore = useSettingsStore()
 const projectStore = useProjectStore()
 const chatStore = useChatStore()
+const accentLabel = computed(() => accentLabelOf(settingsStore.accent))
 
 const agentStatus = ref({ agent_backend: 'builtin', relay_enabled: false, agent_id: '' })
 const memories = ref<MemoryItem[]>([])
@@ -2045,8 +2076,8 @@ watch(currentPage, (page) => {
 .qr-section {
   margin-bottom: 20px; text-align: center;
   padding: 20px;
-  background: rgba(242, 107, 42, 0.06);
-  border: 1px solid rgba(138, 174, 60, 0.2);
+  background: color-mix(in srgb, var(--pomelo-primary) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pomelo-primary) 20%, transparent);
   border-radius: var(--pomelo-radius-md);
 }
 
@@ -2054,7 +2085,7 @@ watch(currentPage, (page) => {
 .settings-qr-inline {
   padding: 16px; text-align: center;
   display: flex; flex-direction: column; align-items: center;
-  background: rgba(138,174,60,0.06);
+  background: color-mix(in srgb, var(--pomelo-primary) 6%, transparent);
   border-radius: var(--pomelo-radius-sm); margin: 4px 0;
 }
 .settings-qr-inline__img {
@@ -2435,7 +2466,7 @@ watch(currentPage, (page) => {
 
 .field-input:focus {
   border-color: var(--pomelo-primary);
-  box-shadow: 0 0 0 3px rgba(138, 174, 60, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pomelo-primary) 15%, transparent);
 }
 
 .field-input:focus {
@@ -3032,5 +3063,66 @@ watch(currentPage, (page) => {
   .settings-content {
     padding: 6px 14px calc(88px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
   }
+}
+
+/* ===== 主题色选择器（设置 → 外观） ===== */
+.accent-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 6px;
+  padding: 2px 12px 14px;
+}
+
+.accent-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 56px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--pomelo-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.accent-swatch:hover {
+  background: var(--pomelo-bg-soft);
+}
+
+.accent-swatch:active {
+  transform: scale(0.96);
+}
+
+.accent-swatch__dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pomelo-on-primary, #fff);
+  border: 2px solid transparent;
+  box-sizing: border-box;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: box-shadow 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+}
+
+.accent-swatch.is-active {
+  color: var(--pomelo-text);
+  font-weight: 600;
+}
+
+.accent-swatch.is-active .accent-swatch__dot {
+  border-color: var(--pomelo-surface-card);
+  box-shadow: 0 0 0 2px var(--pomelo-primary), 0 6px 16px color-mix(in srgb, var(--pomelo-primary) 40%, transparent);
+  transform: scale(1.06);
+}
+
+.accent-swatch__name {
+  white-space: nowrap;
 }
 </style>

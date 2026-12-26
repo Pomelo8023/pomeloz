@@ -245,7 +245,7 @@ onMounted(async () => {
   border-color: transparent;
   color: var(--pomelo-on-primary, #fff);
   font-weight: 600;
-  box-shadow: var(--pomelo-shadow-primary, 0 6px 20px rgba(242, 107, 42, .32));
+  box-shadow: var(--pomelo-shadow-primary, 0 6px 20px color-mix(in srgb, var(--pomelo-primary) 32%, transparent));
 }
 .dl-btn:disabled { opacity: .45; }
 .dl-btn:active:not(:disabled) { transform: scale(.97); }
@@ -271,7 +271,7 @@ onMounted(async () => {
   line-height: 1.5;
   padding: 11px 13px;
   border-radius: var(--pomelo-radius-md, 12px);
-  background: var(--pomelo-primary-container, rgba(242, 107, 42, .15));
+  background: var(--pomelo-primary-container, color-mix(in srgb, var(--pomelo-primary) 15%, transparent));
   color: var(--pomelo-primary-light, #9dc45a);
   word-break: break-all;
 }

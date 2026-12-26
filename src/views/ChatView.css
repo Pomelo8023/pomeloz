@@ -464,7 +464,7 @@
   position: absolute;
   inset: -18px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 138, 61, 0.32) 0%, rgba(242, 91, 42, 0.12) 42%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--pomelo-primary-light) 32%, transparent) 0%, color-mix(in srgb, var(--pomelo-primary) 12%, transparent) 42%, transparent 70%);
   filter: blur(6px);
   animation: heroHalo 4.5s ease-in-out infinite;
 }
@@ -479,7 +479,7 @@
   width: 84px;
   height: 84px;
   opacity: 1;
-  filter: drop-shadow(0 10px 24px rgba(242, 107, 42, 0.35));
+  filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--pomelo-primary) 35%, transparent));
 }
 
 .chat-empty h2 {
@@ -779,13 +779,13 @@
 
 /* 用户消息 - 绿气泡 */
 .message__bubble--user {
-  background: linear-gradient(135deg, #FF8F45 0%, #EC5A26 100%);
+  background: var(--pomelo-grad-primary);
   color: white;
   max-width: 85%;
   border-bottom-right-radius: 6px;
   padding: 10px 16px;
   font-size: 16px;
-  box-shadow: 0 2px 12px rgba(242,107,42,0.28);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--pomelo-primary) 28%, transparent);
   line-height: 1.6;
 }
 .message__send-state {
@@ -1675,14 +1675,14 @@ body.chart-zoomed .scroll-bottom-btn {
   justify-content: center;
   width: 32px; height: 32px;
   background: var(--pomelo-primary-container);
-  border: 1px solid rgba(242, 107, 42, 0.22);
+  border: 1px solid color-mix(in srgb, var(--pomelo-primary) 22%, transparent);
   border-radius: var(--pomelo-radius-sm);
   color: var(--pomelo-primary);
   text-decoration: none;
   flex-shrink: 0;
 }
 .tool-file-download:active {
-  background: rgba(242, 107, 42, 0.28);
+  background: color-mix(in srgb, var(--pomelo-primary) 28%, transparent);
 }
 
 /* ===== 图片输入 ===== */
@@ -1768,7 +1768,7 @@ body.chart-zoomed .scroll-bottom-btn {
   padding: 6px 10px;
   margin: 6px 0;
   background: var(--pomelo-primary-container);
-  border: 1px solid rgba(242, 107, 42, 0.22);
+  border: 1px solid color-mix(in srgb, var(--pomelo-primary) 22%, transparent);
   border-radius: var(--pomelo-radius-sm);
   cursor: pointer;
   transition: all 0.2s;
@@ -1776,7 +1776,7 @@ body.chart-zoomed .scroll-bottom-btn {
   color: var(--pomelo-primary);
 }
 .tool-file-card:hover {
-  background: rgba(242, 107, 42, 0.22);
+  background: color-mix(in srgb, var(--pomelo-primary) 22%, transparent);
 }
 .tool-file-card__path {
   flex: 1;
@@ -1828,13 +1828,13 @@ body.chart-zoomed .scroll-bottom-btn {
 
 /* 工具运行中脉冲效果 */
 .tool-group.running {
-  border-color: rgba(242, 107, 42, 0.55);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
   box-shadow: 0 0 12px var(--pomelo-primary-container);
 }
 
 .tool-group__item.running {
-  background: rgba(242, 107, 42, 0.10);
-  border: 1px solid rgba(242, 107, 42, 0.22);
+  background: color-mix(in srgb, var(--pomelo-primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pomelo-primary) 22%, transparent);
 }
 
 .tool-pulse-dot {
@@ -2557,7 +2557,7 @@ body.kb-open .chat-input {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(242, 107, 42, 0.32);
+  background: color-mix(in srgb, var(--pomelo-primary) 32%, transparent);
   animation: voicePulse 1.5s ease-out infinite;
 }
 
@@ -2595,7 +2595,7 @@ body.kb-open .chat-input {
   align-items: center;
   justify-content: center;
   color: #fff;
-  box-shadow: 0 0 40px rgba(242, 107, 42, 0.55);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
   animation: voiceIconPulse 1s ease-in-out infinite;
   transition: all 0.2s ease;
 }

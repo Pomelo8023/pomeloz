@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { DEFAULT_ACCENT, normalizeAccent, type AccentId } from '@/utils/accent'
 
 export interface ProviderKeyInfo {
   /** 脱敏后的 Key（如 sk-U…KI49），后端永远不返回明文 */
@@ -74,7 +75,9 @@ export function isDesktopHost(hostname: string): boolean {
 
 export const useSettingsStore = defineStore('settings', () => {
   const darkMode = ref(true)
-const backendUrl = ref('')
+  /** 主题色：默认柚子绿，可在 设置 → 外观 切换，落 localStorage */
+  const accent = ref<AccentId>(DEFAULT_ACCENT)
+  const backendUrl = ref('')
   const apiToken = ref('')  // API 访问令牌
   const mode = ref<'cloud' | 'local' | 'hybrid'>('hybrid')
   const providers = ref<ProviderConfig[]>([
@@ -107,10 +110,18 @@ const backendUrl = ref('')
     settingsStoreSaveTrigger()
   }
 
-  /** 将 darkMode 同步到 documentElement 的 .dark 类（App.vue 的 theme 类由响应式派生，自动同步） */
+  /** 切换主题色：立即生效并自动保存 */
+  function setAccent(id: AccentId) {
+    accent.value = normalizeAccent(id)
+    applyThemeToDom(darkMode.value)
+    settingsStoreSaveTrigger()
+  }
+
+  /** 将深色/浅色与主题色同步到 documentElement（App.vue 的 theme 类由响应式派生，自动同步） */
   function applyThemeToDom(isDark: boolean) {
     document.documentElement.classList.toggle('dark', isDark)
     document.documentElement.classList.toggle('light', !isDark)
+    document.documentElement.dataset.accent = accent.value
   }
 
   // 防抖自动保存（避免 loadSettings 时误触）
@@ -266,6 +277,7 @@ const backendUrl = ref('')
     }))
     const settingsData = {
       darkMode: darkMode.value,
+      accent: accent.value,
       backendUrl: backendUrl.value,
       apiToken: apiToken.value,
       mode: mode.value,
@@ -350,6 +362,7 @@ const backendUrl = ref('')
       try {
         const data = JSON.parse(saved)
         darkMode.value = data.darkMode ?? true
+        accent.value = normalizeAccent(data.accent)
         backendUrl.value = data.backendUrl ?? ''
         apiToken.value = data.apiToken ?? ''
         // 桌面端（含打包后的 tauri.localhost）后端永远在本机回环口
@@ -401,7 +414,7 @@ const backendUrl = ref('')
         console.error('Failed to load settings', e)
       }
     } else {
-      // 默认深色模式
+      // 默认深色模式 + 柚子绿
       applyThemeToDom(true)
     }
 
@@ -447,6 +460,7 @@ const backendUrl = ref('')
 
   return {
     darkMode,
+    accent,
     backendUrl,
     apiToken,
     mode,
@@ -467,6 +481,7 @@ const backendUrl = ref('')
     enableGitTools,
     ocrFallback,
     toggleDarkMode,
+    setAccent,
     updateProvider,
     applyServerProviders,
     syncProvidersFromBackend,
