@@ -1,7 +1,7 @@
 ﻿<template>
   <div class="projects-view">
     <header class="projects-header">
-      <button class="projects-header__back" @click="goBack" aria-label="返回">
+      <button class="projects-header__back" aria-label="返回" @click="goBack">
         <PomeloIcon name="chevron-left" :size="20" />
       </button>
       <div class="projects-header__titles">
@@ -83,25 +83,29 @@
       </div>
     </PomeloModal>
 
-    <!-- 目录浏览器弹窗 -->
-    <div v-if="browserOpen" class="browser-overlay" @click.self="browserOpen = false">
-      <div class="browser-modal">
-        <div class="browser-modal__header">
-          <span>选择目录</span>
-          <button @click="browserOpen = false">✕</button>
+    <!-- 目录浏览器弹窗：Teleport 到 body；打开时先收起「添加项目」弹窗，选完再回到添加表单 -->
+    <Teleport to="body">
+      <Transition name="browser-fade">
+        <div v-if="browserOpen" class="browser-overlay" @click.self="closeBrowser">
+          <div class="browser-modal" role="dialog" aria-modal="true" aria-label="选择目录">
+            <div class="browser-modal__header">
+              <span>选择目录</span>
+              <button type="button" aria-label="关闭" @click="closeBrowser">✕</button>
+            </div>
+            <div class="browser-modal__path">{{ browserCurrent || '~' }}</div>
+            <div class="browser-modal__list">
+              <div v-if="browserParent" class="browser-item" @click="browseDir(browserParent)">📁 ..</div>
+              <div v-for="d in browserDirs" :key="d.path" class="browser-item" @click="browseDir(d.path)">📁 {{ d.name }}</div>
+              <div v-if="!browserDirs.length" class="browser-empty">没有子目录</div>
+            </div>
+            <div class="browser-modal__footer">
+              <PomeloButton variant="secondary" @click="createFolder">新建文件夹</PomeloButton>
+              <PomeloButton variant="primary" @click="confirmBrowser">选择此目录</PomeloButton>
+            </div>
+          </div>
         </div>
-        <div class="browser-modal__path">{{ browserCurrent || '~' }}</div>
-        <div class="browser-modal__list">
-          <div v-if="browserParent" class="browser-item" @click="browseDir(browserParent)">📁 ..</div>
-          <div v-for="d in browserDirs" :key="d.path" class="browser-item" @click="browseDir(d.path)">📁 {{ d.name }}</div>
-          <div v-if="!browserDirs.length" class="browser-empty">没有子目录</div>
-        </div>
-        <div class="browser-modal__footer">
-          <PomeloButton variant="secondary" @click="createFolder">新建文件夹</PomeloButton>
-          <PomeloButton variant="primary" @click="confirmBrowser">选择此目录</PomeloButton>
-        </div>
-      </div>
-    </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -184,6 +188,9 @@ const browserDirs = ref<BrowserDirItem[]>([])
 const browserParent = ref('')
 
 async function browseFolder() {
+  if (browserOpen.value) return
+  // 先收起「添加项目」弹窗，让目录选择器独占屏幕（之前两个弹窗叠在一起，目录选择器还压在下面）
+  showAddModal.value = false
   browserOpen.value = true
   await browseDir(browserCurrent.value || newProject.value.path || '')
 }
@@ -213,13 +220,24 @@ async function createFolder() {
   } catch (e) { toast('创建失败: ' + e, 'error') }
 }
 
+/** 关掉目录选择器：不管选没选，都回到「添加项目」表单（已填的名称/路径不会丢） */
+function closeBrowser() {
+  browserOpen.value = false
+  showAddModal.value = true
+}
+
 function confirmBrowser() {
+  if (!browserCurrent.value) {
+    toast('请先进入一个目录再选择', 'error')
+    return
+  }
   newProject.value.path = browserCurrent.value
   if (!newProject.value.name) {
     const parts = browserCurrent.value.split(/[\\/]/)
     newProject.value.name = parts[parts.length - 1] || browserCurrent.value
   }
   browserOpen.value = false
+  showAddModal.value = true
 }
 
 function goBack() {
@@ -232,7 +250,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.browser-overlay { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.5); z-index:2000; display:flex; align-items:center; justify-content:center; }
+/* Teleport 到 body 后 z-index 在根级生效，盖过 PomeloModal */
+.browser-overlay { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.5); z-index:2100; display:flex; align-items:center; justify-content:center; padding: 20px; }
+.browser-fade-enter-active, .browser-fade-leave-active { transition: opacity 0.18s ease; }
+.browser-fade-enter-from, .browser-fade-leave-to { opacity: 0; }
 .browser-modal { background: var(--pomelo-surface); border-radius: var(--pomelo-radius-md); width:90%; max-width:400px; max-height:70vh; display:flex; flex-direction:column; }
 .browser-modal__header { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--pomelo-border); font-weight:600; }
 .browser-modal__path { padding:8px 16px; font-size: var(--pomelo-fs-xs); color:var(--pomelo-text-secondary); word-break:break-all; }
@@ -322,7 +343,7 @@ onMounted(() => {
 .browser-modal { background: var(--pomelo-surface-high); border: 1px solid var(--pomelo-border); border-radius: 18px; box-shadow: var(--pomelo-shadow-lg), var(--pomelo-highlight-inset); }
 @media (max-width: 640px) {
   .projects-header { padding: 12px 14px 10px; }
-  .projects-content { padding: 8px 14px calc(84px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px))); }
+  .projects-content { padding: 8px 14px calc(24px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px))); }
   .projects-list { grid-template-columns: 1fr; gap: 10px; }
 }
 .add-project-form { padding: 8px 0; }

@@ -29,8 +29,6 @@
     </div>
     <template v-else>
       <router-view />
-      <!-- 移动端底部导航（桌面端 CSS 隐藏） -->
-      <MobileTabBar v-if="!safetySetup" />
 
       <!-- 首次启动选一次安全档位。不放关闭按钮：不选就没有安全的默认值，
            让他滑过去等于默认拿"宽松"档去动文件。 -->
@@ -69,7 +67,6 @@
 import { onMounted, onUnmounted, computed, watch, ref } from 'vue'
 import { useSettingsStore, isDesktopEnv } from './stores/settings'
 import { installViewportSync } from './utils/viewport'
-import MobileTabBar from './components/MobileTabBar.vue'
 
 const settingsStore = useSettingsStore()
 

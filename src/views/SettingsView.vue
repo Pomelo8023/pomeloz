@@ -3061,7 +3061,7 @@ watch(currentPage, (page) => {
   }
 
   .settings-content {
-    padding: 6px 14px calc(88px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    padding: 6px 14px calc(24px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
   }
 }
 

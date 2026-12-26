@@ -7,6 +7,7 @@
       @close="drawerVisible = false"
       @select="handleSelectChat"
       @new="handleNewChat"
+      @renamed="handleChatRenamed"
     />
 
     <!-- 前端换了新构建（改了界面/修了 bug），老页面不会自己加载，提示刷一下 -->
@@ -23,46 +24,14 @@
         <span v-if="pendingApprovalCount > 0" class="chat-header__badge">{{ pendingApprovalCount }}</span>
       </button>
 
-      <div class="chat-header__center" @click="showProjectSelector = !showProjectSelector">
-        <div class="chat-header__project">
-          <h1 class="chat-header__title">{{ projectStore.currentProject?.name || 'PomeloZ' }}</h1>
-          <PomeloIcon name="chevron-down" :size="14" class="project-chevron" :class="{ open: showProjectSelector }" />
-        </div>
+      <!-- 顶部标题 = 当前这条对话的历史标题（照豆包来），项目在输入区「选择项目」里切 -->
+      <div class="chat-header__center">
+        <h1 class="chat-header__title" :title="headerTitle">{{ headerTitle }}</h1>
         <span class="chat-header__status" :class="{ connected: chatStore.isConnected }">
           {{ currentModel }} · {{ chatStore.isConnected ? '已连接' : '重连中...' }}
         </span>
       </div>
 
-      <!-- 项目选择下拉菜单 -->
-      <div v-if="showProjectSelector" class="project-selector" @click.self="showProjectSelector = false">
-        <div class="project-selector__panel">
-          <div class="project-selector__header">切换项目</div>
-          <div class="project-selector__list">
-            <div
-              v-for="project in projectStore.projects"
-              :key="project.id"
-              class="project-selector__item"
-              :class="{ active: project.id === projectStore.currentProjectId }"
-              @click="handleSwitchProject(project.id)"
-            >
-              <div class="project-selector__item-icon">
-                <PomeloIcon name="folder" :size="18" />
-              </div>
-              <div class="project-selector__item-info">
-                <div class="project-selector__item-name">{{ project.name }}</div>
-                <div class="project-selector__item-path">{{ project.path }}</div>
-              </div>
-              <PomeloIcon v-if="project.id === projectStore.currentProjectId" name="check" :size="18" class="project-selector__check" />
-            </div>
-          </div>
-          <div class="project-selector__footer">
-            <button class="project-selector__add-btn" @click="goProjects">
-              <PomeloIcon name="plus" :size="16" />
-              管理项目
-            </button>
-          </div>
-        </div>
-      </div>
       <button
         class="chat-header__icon-btn"
         title="更多"
@@ -473,6 +442,53 @@
                 </div>
               </transition>
             </div>
+
+            <!-- 选择项目：放在权限胶囊右边（同豆包「选择项目 / 全部允许」一排），点开切换项目 -->
+            <div class="project-picker">
+              <button
+                class="project-chip"
+                :class="{ 'project-chip--open': showProjectSelector }"
+                :aria-expanded="showProjectSelector"
+                title="选择项目"
+                @click.stop="showProjectSelector = !showProjectSelector"
+              >
+                <PomeloIcon name="folder" :size="14" />
+                <span class="project-chip__label">{{ projectStore.currentProject?.name || '选择项目' }}</span>
+                <PomeloIcon name="chevron-down" :size="14" :class="{ open: showProjectSelector }" />
+              </button>
+              <transition name="composer-panel">
+                <div v-if="showProjectSelector" class="project-selector" @click.self="showProjectSelector = false">
+                  <div class="project-selector__panel">
+                    <div class="project-selector__header">切换项目</div>
+                    <div class="project-selector__list">
+                      <div
+                        v-for="project in projectStore.projects"
+                        :key="project.id"
+                        class="project-selector__item"
+                        :class="{ active: project.id === projectStore.currentProjectId }"
+                        @click="handleSwitchProject(project.id)"
+                      >
+                        <div class="project-selector__item-icon">
+                          <PomeloIcon name="folder" :size="18" />
+                        </div>
+                        <div class="project-selector__item-info">
+                          <div class="project-selector__item-name">{{ project.name }}</div>
+                          <div class="project-selector__item-path">{{ project.path }}</div>
+                        </div>
+                        <PomeloIcon v-if="project.id === projectStore.currentProjectId" name="check" :size="18" class="project-selector__check" />
+                      </div>
+                      <div v-if="!projectStore.projects.length" class="project-selector__empty">还没有项目，去「管理项目」添加一个</div>
+                    </div>
+                    <div class="project-selector__footer">
+                      <button class="project-selector__add-btn" @click="goProjects">
+                        <PomeloIcon name="plus" :size="16" />
+                        管理项目
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </transition>
+            </div>
           </div>
           <!-- AI 回复中：暂停/继续 + 取消，与权限胶囊同一排 -->
           <div v-if="chatStore.isStreaming" class="composer-controls">
@@ -845,6 +861,31 @@ const {
   clearActiveChatProject,
 } = useChatProjectSync()
 const showProjectSelector = ref(false)
+// 顶部标题 = 当前对话的历史标题（不是项目名）。新对话还没有标题时显示「新对话」
+const currentChatTitle = ref('')
+const headerTitle = computed(() => (chatStore.currentChatId && currentChatTitle.value.trim())
+  ? currentChatTitle.value.trim()
+  : '新对话')
+/** 从后端任务列表里补当前对话标题（刷新页面恢复对话、切换对话后兜底用） */
+async function refreshCurrentChatTitle(chatId: string = currentChatId.value) {
+  if (!chatId) return
+  try {
+    const r = await settingsStore.apiFetch('/tasks')
+    if (!r.ok) return
+    const data = await r.json()
+    const task = (data.tasks || []).find((t: { id?: string }) => t?.id === chatId)
+    const title = typeof task?.title === 'string' ? task.title.trim() : ''
+    if (title && chatStore.currentChatId === chatId) currentChatTitle.value = title
+  } catch {
+    /* 拿不到标题不影响聊天，保持现状 */
+  }
+}
+/** 抽屉里重命名了当前对话：顶部标题同步改掉 */
+function handleChatRenamed(payload: { id: string; title: string }) {
+  if (payload && payload.id && payload.id === chatStore.currentChatId && payload.title) {
+    currentChatTitle.value = payload.title
+  }
+}
 // "+" 展开面板（相机 / 相册 / 项目 + 模式开关）
 const composerExpanded = ref(false)
 const showSafetyMenu = ref(false)
@@ -1903,6 +1944,7 @@ async function syncCurrentChatFromBackend(options: { terminal?: boolean } = {}) 
       chatStore.setTask(null)
       isPaused.value = false
     }
+    if (currentChatId.value === chatId) void refreshCurrentChatTitle(chatId)
   } catch {
     /* 校准失败就保持本地现状，不影响任务本身 */
   } finally {
@@ -1921,6 +1963,7 @@ let currentChatLoadSeq = 0
 function newChat() {
   currentChatLoadSeq++
   chatSyncSeq++
+  currentChatTitle.value = ''
   clearQueueNotice()
   clearActiveChatProject()
   chatStore.clearMessages()
@@ -1931,11 +1974,13 @@ function newChat() {
 }
 
 // 侧边栏选择对话：不取消任何任务；先拉快照，再按快照恢复运行/审批状态
-async function handleSelectChat(chat: { id: string; projectPath?: string }) {
+async function handleSelectChat(chat: { id: string; projectPath?: string; title?: string }) {
   // 先关抽屉：手机上抽屉是全覆盖的，不关就等于"点了没反应"
   drawerVisible.value = false
   const targetId = String(chat?.id || '')
   if (!targetId) return
+  // 列表里带了历史标题就先用上，下面拉到快照后再以后端为准补一次
+  currentChatTitle.value = typeof chat?.title === 'string' ? chat.title.trim() : ''
   const seq = ++currentChatLoadSeq
   try {
     const snap = await fetchChatSnapshot(targetId)
@@ -1976,6 +2021,7 @@ async function handleSelectChat(chat: { id: string; projectPath?: string }) {
       if (q) ensureQuestionCard(q, targetId)
     }
     refreshSessionRules()
+    if (!currentChatTitle.value) void refreshCurrentChatTitle(targetId)
 
     // 滚动到底部
     nextTick(() => {
@@ -2429,6 +2475,7 @@ function handleSendWithContent(text: string, imagesOverride?: string[]) {
   if (!taskId) {
     taskId = generateTaskId()
     chatStore.currentChatId = taskId
+    currentChatTitle.value = ''
   }
   delete pendingConfirmsByTask[taskId]
   delete pendingQuestionByTask[taskId]
@@ -2466,6 +2513,7 @@ function retryFailedMessage(msg: ChatMessage) {
   if (!taskId) {
     taskId = generateTaskId()
     chatStore.currentChatId = taskId
+    currentChatTitle.value = ''
   }
   const messageId = msg.messageId || generateTaskId()
   chatStore.updateMessage(msg.id, { sendStatus: 'sending', messageId })
@@ -2875,6 +2923,7 @@ function handleWsMessage(data: WsInboundMessage) {  // 心跳：收到服务端p
       if (data.task_id && !currentChatId.value) {
         currentChatId.value = data.task_id
       }
+      if (data.title && data.title !== '当前任务') currentChatTitle.value = data.title
       break
     case 'task_queued':
       chatStore.setStreaming(true)
@@ -3117,7 +3166,11 @@ function handleWsMessage(data: WsInboundMessage) {  // 心跳：收到服务端p
         // 任务已结束（currentTask 已被 finalizeTurn 清空）时，后台补发的标题事件只更新历史标题，
         // 绝不能凭空新建一个 running 任务把界面拉回「执行中」。
         if (cur) chatStore.setTask({ ...cur, title: data.title })
+        currentChatTitle.value = data.title
         break
+      }
+      if (data.title && data.title !== '当前任务' && (!data.task_id || String(data.task_id) === currentChatId.value)) {
+        currentChatTitle.value = data.title
       }
       chatStore.setTask({
         id: String(data.task_id || data.seq || 'current'),
@@ -3330,6 +3383,7 @@ function handleSwitchProject(projectId: string) {
   // 切换项目
   projectStore.switchProject(projectId)
   showProjectSelector.value = false
+  currentChatTitle.value = ''
   clearActiveChatProject()
   // 清空当前对话
   chatStore.clearMessages()
@@ -3346,6 +3400,8 @@ let reconnectAttempts = 0  // 重连退避计数
 onMounted(async () => {
   // 有没有事在等我（别的会话的审批），入口上要看得见
   refreshPendingApprovals()
+  // 刷新页面后恢复的对话：把顶部标题补成后端保存的历史标题
+  void refreshCurrentChatTitle()
   setInterval(refreshPendingApprovals, 15000)
   refreshSessionRules()
   // 前端有没有出新构建（页面常驻不刷新时用）
@@ -3511,8 +3567,8 @@ onUnmounted(() => {
 
 function handleDocumentClick(e: MouseEvent) {
   const target = e.target as HTMLElement
-  // 如果点击的不是项目选择器相关元素，关闭它
-  if (!target.closest('.chat-header__center') && !target.closest('.project-selector')) {
+  // 如果点击的不是项目选择器相关元素，关闭它（选择项目已挪到输入区权限胶囊右边）
+  if (!target.closest('.project-picker') && !target.closest('.project-selector')) {
     showProjectSelector.value = false
   }
   // 点面板和输入框以外的地方收起（点输入框会走 onTextareaFocus 收起）

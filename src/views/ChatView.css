@@ -164,6 +164,8 @@
   box-shadow: var(--pomelo-highlight-inset);
   max-width: min(72vw, 520px);
   min-width: 0;
+  flex: 0 1 auto;
+  margin: 0 8px;
 }
 
 .chat-header__title {
@@ -178,63 +180,36 @@
   white-space: nowrap;
 }
 
-.chat-header__project {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  padding: 2px 8px;
-  border-radius: var(--pomelo-radius-full);
-  font-size: var(--pomelo-fs-xs);
-  font-weight: 600;
-  color: var(--pomelo-primary-light);
-  transition: var(--pomelo-transition);
-}
-
-.chat-header__project:hover {
-  background: var(--pomelo-primary-container);
-}
-
-.project-chevron {
-  color: var(--pomelo-text-tertiary);
-  transition: transform 0.2s ease;
-}
-
-.project-chevron.open {
-  transform: rotate(180deg);
-}
-
-/* 项目选择器下拉菜单 */
+/* 项目选择器：已挪到输入区权限胶囊右边，菜单从底部输入框上方向上展开 */
 .project-selector {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: var(--pomelo-z-overlay);
   display: flex;
+  align-items: flex-end;
   justify-content: center;
-  padding-top: 56px;
+  padding: 0 12px calc(var(--pomeloz-input-h, 150px) + 10px);
+  background: transparent;
 }
 
 .project-selector__panel {
-  width: min(320px, calc(100vw - 32px));
+  width: min(320px, 100%);
   /* 小屏按可用视口算，别再写死 400px 顶出屏幕 */
-  max-height: min(400px, calc(100dvh - 140px));
+  max-height: min(400px, calc(100dvh - 200px));
   background: var(--pomelo-surface-high);
   border: 1px solid var(--pomelo-border);
   border-radius: var(--pomelo-radius-lg);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: slideDown 0.2s ease;
+  animation: projectSheetIn 0.18s ease-out;
 }
 
-@keyframes slideDown {
+@keyframes projectSheetIn {
   from {
     opacity: 0;
-    transform: translateY(-10px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -310,6 +285,13 @@
 .project-selector__footer {
   padding: 10px 12px;
   border-top: 1px solid var(--pomelo-border);
+}
+.project-selector__empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: var(--pomelo-fs-sm);
+  color: var(--pomelo-text-tertiary);
+  line-height: 1.5;
 }
 
 .project-selector__add-btn {
@@ -2168,11 +2150,63 @@ body.kb-open .chat-input {
   gap: 8px;
   margin: 0 2px;
   min-width: 0;
-  flex-shrink: 0;
+  flex: 0 1 auto;
 }
 .safety-picker {
   position: relative;
   z-index: 30;
+  flex-shrink: 0;
+}
+
+/* 选择项目：紧挨着权限胶囊右边，和豆包「选择项目 / 全部允许」同一排 */
+.project-picker {
+  position: relative;
+  z-index: 29;
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.project-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: var(--pomelo-radius-full);
+  border: 1px solid var(--pomelo-border);
+  background: var(--pomelo-surface);
+  color: var(--pomelo-text-secondary);
+  font-size: var(--pomelo-fs-sm);
+  font-family: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: var(--pomelo-transition);
+}
+.project-chip:hover {
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
+  color: var(--pomelo-primary-light);
+}
+.project-chip--open {
+  border-color: var(--pomelo-primary);
+  color: var(--pomelo-primary-light);
+  background: var(--pomelo-primary-container);
+}
+.project-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-chip :deep(svg),
+.project-chip svg {
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+.project-chip :deep(svg.open),
+.project-chip svg.open {
+  transform: rotate(180deg);
 }
 .safety-chip {
   display: inline-flex;
@@ -2186,6 +2220,7 @@ body.kb-open .chat-input {
   font-size: var(--pomelo-fs-sm);
   font-family: inherit;
   line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -2674,8 +2709,7 @@ body.kb-open .chat-input {
 
   .chat-input {
     padding: 6px 10px 6px;
-    /* 给移动端悬浮底部导航让位（导航高 56 + 底距 8 + 间隙） */
-    padding-bottom: calc(76px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    padding-bottom: calc(10px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
   }
 
   body.kb-open .chat-input {

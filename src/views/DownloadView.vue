@@ -278,6 +278,6 @@ onMounted(async () => {
 .dl-toast--err { background: var(--pomelo-error-container, rgba(255,69,58,.15)); color: var(--pomelo-danger, #ff453a); }
 
 @media (max-width: 768px) {
-  .dl-content { padding: 4px 14px calc(88px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px))); }
+  .dl-content { padding: 4px 14px calc(24px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px))); }
 }
 </style>

@@ -21,10 +21,10 @@
     <img src="https://img.shields.io/badge/Tauri_2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2">
   </p>
   <p>
-    <img src="https://img.shields.io/badge/tests-pytest_545_·_Vitest_110_·_E2E_27-2EA043?style=flat-square" alt="tests">
+    <img src="https://img.shields.io/badge/tests-pytest_545_·_Vitest_112_·_E2E_27-2EA043?style=flat-square" alt="tests">
     <img src="https://img.shields.io/badge/平台-Windows_·_Web_·_Android-555555?style=flat-square" alt="platform">
     <img src="https://img.shields.io/badge/协议-MIT-3DA639?style=flat-square" alt="MIT">
-    <img src="https://img.shields.io/badge/本地优先-数据不出电脑-F26B2A?style=flat-square" alt="local-first">
+    <img src="https://img.shields.io/badge/本地优先-数据不出电脑-8AAE3C?style=flat-square" alt="local-first">
   </p>
 
   <sub><i>“把电脑上的 AI 装进手机里 —— 手机负责说话，电脑负责把活干完。”</i></sub>
@@ -44,21 +44,21 @@
 
 ## 🖼 界面一览
 
-> 暖阳橙品牌主题 · 深色 / 浅色双主题 · 桌面三栏自适应 · 手机底部悬浮导航 · 全程毛玻璃卡片
+> 默认柚子绿主题（设置 → 外观 一键切换 5 种主题色：柚子绿 / 暖阳橙 / 海湾蓝 / 葡萄紫 / 石墨灰） · 深色 / 浅色双主题 · 桌面三栏自适应 · 顶部显示对话标题 · 输入框上方「权限模式 / 选择项目」胶囊 · 全程毛玻璃卡片
 
 | 电脑端 · 工作台首页 | 手机端 · 一句话开干 |
 | :---: | :---: |
 | ![电脑端工作台](docs/screenshot-desktop-home.png) | ![手机端首页](docs/screenshot-mobile-home.png) |
-| 徽标光晕 + 4 张快捷任务卡 + 当前项目条，点一下直接发任务；顶部胶囊显示项目、模型与连接状态 | 一屏放下全部快捷入口与当前项目；底部「对话 / 项目 / 下载 / 设置」悬浮导航，键盘弹起自动收起 |
+| 徽标光晕 + 4 张快捷任务卡 + 当前项目条，点一下直接发任务；顶部胶囊显示当前对话标题、模型与连接状态 | 一屏放下全部快捷入口与当前项目；输入框上方「始终询问 + 选择项目」一排胶囊，设置 / 项目管理 / 导出下载在右上角菜单 |
 | **电脑端 · 项目卡片** | **手机端 · 项目管理** |
 | ![电脑端项目](docs/screenshot-desktop-projects.png) | ![手机端项目](docs/screenshot-mobile-projects.png) |
-| 彩色首字卡片网格，当前项目橙边 + 徽章标出，悬停上浮，末尾带虚线添加入口 | 单列大卡片 + 一键添加 / 删除，项目路径一眼看清 |
+| 彩色首字卡片网格，当前项目主题色描边 + 徽章标出，悬停上浮，末尾带虚线添加入口 | 单列大卡片 + 一键添加 / 删除，项目路径一眼看清 |
 | **电脑端 · 设置** | **手机端 · 设置** |
 | ![电脑端设置](docs/screenshot-desktop-settings.png) | ![手机端设置](docs/screenshot-mobile-settings.png) |
-| 分组卡片 + 圆形箭头按钮 + 橙色渐变开关；模型配置与密钥池同套视觉 | 移动端同样完整：模型接入、密钥池管理、手机配对二维码、深色模式切换 |
+| 分组卡片 + 圆形箭头按钮 + 主题色渐变开关；顶部「外观」分组可一键切换 5 种主题色 | 移动端同样完整：主题色色板、模型接入、密钥池管理、手机配对二维码、深色模式切换 |
 
 <p align="center"><img src="docs/screenshot-desktop-home-light.png" alt="PomeloZ 浅色主题" width="90%"></p>
-<p align="center"><sub>浅色主题 · 暖纸白底 + 暖橙点缀，同样支持一键切换</sub></p>
+<p align="center"><sub>浅色主题 · 暖纸白底 + 柚子绿点缀（主题色同样可换），支持一键切换</sub></p>
 
 ## 🚀 它能做什么
 
@@ -155,7 +155,7 @@
 
 ### 方式 A · 下载安装包（Windows，最简单）
 
-1. 到 [Releases](https://github.com/Pomelo8023/pomeloz/releases/latest) 下载最新的 `PomeloZ_0.2.6_x64-setup.exe`（Windows x64，以 Releases 页实际文件为准），双击安装
+1. 到 [Releases](https://github.com/Pomelo8023/pomeloz/releases/latest) 下载最新的 `PomeloZ_0.2.7_x64-setup.exe`（Windows x64，以 Releases 页实际文件为准），双击安装
 2. 启动后右下角托盘出现小图标即成功，浏览器会自动打开 `http://localhost:8765`
 3. 右上角 ⚙️ 设置 → 填入你的 API Key（Agnes / GLM / DeepSeek 任选，或 Ollama 本地模型）→ 保存
 4. 手机和电脑连**同一个 Wi-Fi** → 手机浏览器打开 `http://<电脑局域网IP>:8765`（设置页有二维码可直接扫）→ 加到主屏幕，体验和 App 一样
@@ -221,14 +221,14 @@ local_providers:
 | 层 | 命令 | 现状 |
 |---|---|---|
 | 后端单测（pytest） | `pytest tests -q` | **545 passed / 1 skipped** |
-| 前端单测（Vitest） | `npm test` | **110 passed**（14 个文件） |
+| 前端单测（Vitest） | `npm test` | **112 passed**（15 个文件） |
 | 端到端（Playwright） | `npm run e2e` | **27 条 E2E** |
 | 类型与 Lint | `npm run typecheck` · `npm run lint` | vue-tsc 0 error |
 | 持续集成 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Windows runner：装依赖 → 构建前端 → flake8 + pytest → typecheck / Vitest / lint / build |
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -q      # 后端 545 项
-npm test                                            # 前端 110 项
+npm test                                            # 前端 112 项
 npx playwright test                                 # E2E 27 条
 ```
 

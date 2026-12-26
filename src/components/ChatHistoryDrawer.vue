@@ -156,6 +156,7 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'select', chat: ChatItem): void
   (e: 'new'): void
+  (e: 'renamed', payload: { id: string; title: string }): void
 }>()
 
 const router = useRouter()
@@ -312,6 +313,7 @@ async function renameChat(chat: ChatItem, newTitle: string) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     const idx = chats.value.findIndex(c => c.id === chat.id)
     if (idx !== -1) chats.value[idx].title = newTitle
+    emit('renamed', { id: chat.id, title: newTitle })
   } catch (e) {
     console.error('重命名对话失败:', e)
     toast('重命名失败，请稍后重试', 'error')

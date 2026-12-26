@@ -1,6 +1,6 @@
 [package]
 name = "pomeloz"
-version = "0.2.6"
+version = "0.2.7"
 description = "PomeloZ - 手机遥控 AI 写代码"
 authors = ["Pomelo"]
 license = "MIT"
