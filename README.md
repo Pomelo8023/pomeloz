@@ -146,7 +146,7 @@
 
 ### 方式 A · 下载安装包（Windows，最简单）
 
-1. 到 [Releases](https://github.com/Pomelo8023/pomeloz/releases/latest) 下载 `PomeloZ_0.1.0_x64-setup.exe`（Windows x64），双击安装
+1. 到 [Releases](https://github.com/Pomelo8023/pomeloz/releases/latest) 下载最新的 `PomeloZ_0.2.5_x64-setup.exe`（Windows x64，以 Releases 页实际文件为准），双击安装
 2. 启动后右下角托盘出现小图标即成功，浏览器会自动打开 `http://localhost:8765`
 3. 右上角 ⚙️ 设置 → 填入你的 API Key（Agnes / GLM / DeepSeek 任选，或 Ollama 本地模型）→ 保存
 4. 手机和电脑连**同一个 Wi-Fi** → 手机浏览器打开 `http://<电脑局域网IP>:8765`（设置页有二维码可直接扫）→ 加到主屏幕，体验和 App 一样

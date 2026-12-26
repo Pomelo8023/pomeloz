@@ -751,6 +751,28 @@ if DIST_DIR.exists():
         return {"error": "前端未构建，请运行 npm run build"}
 
 
+def _relink_root_log_stream(stream) -> int:
+    """把 root logger 上绑定到 None 的 StreamHandler 改接到 stream。
+
+    模块导入时 logging.basicConfig() 已经跑过，而无窗口 exe 里那会儿 sys.stderr 还是 None，
+    handler.stream 就永久绑成了 None；之后再把 sys.stderr 指向日志文件也没用，
+    每条日志都会抛 "Logging error: 'NoneType' object has no attribute 'write'"。
+    返回重新接上的 handler 数量。
+    """
+    fixed = 0
+    for h in list(logging.getLogger().handlers):
+        try:
+            if getattr(h, "stream", "missing") is None:
+                if hasattr(h, "setStream"):
+                    h.setStream(stream)
+                else:
+                    h.stream = stream
+                fixed += 1
+        except Exception:
+            pass
+    return fixed
+
+
 if __name__ == "__main__":
     import uvicorn
 
@@ -783,6 +805,9 @@ if __name__ == "__main__":
                 sys.stdout = _log_stream
             if sys.stderr is None:
                 sys.stderr = _log_stream
+            # 关键：导入期 basicConfig 建的 handler 还绑着 None，必须一起改接过来，
+            # 否则业务日志全变成 Logging error 堆栈（backend.log 里刷爆、真实日志丢失）
+            _relink_root_log_stream(_log_stream)
 
     if getattr(sys, "frozen", False) or not settings.debug:
         # 打包成 exe 后（PyInstaller 冻结态）入口脚本是 __main__，包内不一定能按

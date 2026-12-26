@@ -3156,6 +3156,15 @@ class MainAgent:
         报错栈基本读不准），而 OCR 对这些恰恰是强项。图还是原图照发，
         文字作为参考一并给，模型自己取用。
         """
+        # 纯文字任务不碰 OCR：引擎初始化要加载 onnx 模型（耗时+内存），无图时直接跳过
+        has_image = any(
+            isinstance(m.get("content"), list)
+            and any(isinstance(p, dict) and p.get("type") == "image_url" for p in m["content"])
+            for m in msgs
+        )
+        if not has_image:
+            return 0
+
         from backend.agent import ocr
 
         if not ocr.is_available():

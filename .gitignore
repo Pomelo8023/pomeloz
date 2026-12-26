@@ -107,3 +107,6 @@ src-tauri/target/
 
 # 演示成品：允许 demo/ 下的 APK 入库（PomeloZ 真实产出的样例，非签名证书）
 !demo/*.apk
+
+# 升级包/清单等构建产物
+release/
