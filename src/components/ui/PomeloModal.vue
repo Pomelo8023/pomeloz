@@ -133,7 +133,7 @@ watch(() => props.visible, (newVal) => {
 .pomelo-modal__icon :deep(svg) {
   width: 22px;
   height: 22px;
-  color: #8AAE3C;
+  color: var(--pomelo-primary-light);
 }
 
 .pomelo-modal__close {
@@ -216,6 +216,6 @@ watch(() => props.visible, (newVal) => {
 }
 .dark .pomelo-modal__footer {
   border-top-color: #4A5568;
-  background: rgba(138, 174, 60, 0.05);
+  background: var(--pomelo-bg-soft);
 }
 </style>

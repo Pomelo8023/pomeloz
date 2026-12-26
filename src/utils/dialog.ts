@@ -15,7 +15,7 @@ const BOX_STYLE = `
 `
 const BTN_BASE = 'padding:8px 20px;border-radius:10px;font-size:14px;cursor:pointer;'
 const BTN_CANCEL = BTN_BASE + 'border:1px solid #444;background:transparent;color:#aaa;'
-const BTN_OK = BTN_BASE + 'border:none;background:#8AAE3C;color:#fff;font-weight:500;'
+const BTN_OK = BTN_BASE + 'border:none;background:linear-gradient(135deg,#FF9A4D,#F25B2A);color:#fff;font-weight:600;'
 
 function createDialogShell() {
   const overlay = document.createElement('div')
@@ -80,7 +80,7 @@ export function confirmDialog(message: string, title = '提示'): Promise<boolea
 }
 
 export function toast(message: string, type: 'info' | 'error' | 'success' = 'info') {
-  const colors = { info: '#888', error: '#e74c3c', success: '#8AAE3C' }
+  const colors = { info: '#888', error: '#e74c3c', success: '#22B573' }
   const el = document.createElement('div')
   el.style.cssText = `
     position: fixed; top: 20px; left: 50%; transform: translateX(-50%);

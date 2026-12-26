@@ -4,7 +4,8 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--pomelo-bg);
+  /* 透明：透出根容器 .pomeloz-app 的暖橙/青绿环境光 */
+  background: transparent;
   position: relative;
   overflow: hidden;
 }
@@ -19,7 +20,7 @@
   right: 0;
   pointer-events: none;
   z-index: 9;
-  background: var(--pomelo-bg);
+  background: color-mix(in srgb, var(--pomelo-bg) 80%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(1.08);
   backdrop-filter: blur(12px) saturate(1.08);
   will-change: backdrop-filter;
@@ -91,8 +92,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: none;
+  background: var(--pomelo-glass-bg);
+  border: 1px solid var(--pomelo-glass-border);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
   color: var(--pomelo-text-secondary);
   cursor: pointer;
   border-radius: var(--pomelo-radius-full);
@@ -100,13 +103,15 @@
 }
 
 .chat-header__icon-btn:hover {
-  background: var(--pomelo-surface-high);
-  color: var(--pomelo-text);
+  background: var(--pomelo-primary-container);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
+  color: var(--pomelo-primary-light);
 }
 
 .chat-header__icon-btn.is-open {
-  background: var(--pomelo-surface-high);
-  color: var(--pomelo-text);
+  background: var(--pomelo-primary-container);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
+  color: var(--pomelo-primary-light);
 }
 
 /* 三道杠的下拉菜单：贴着右上角出现，手机上单手可点 */
@@ -150,13 +155,27 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  padding: 5px 18px 6px;
+  border-radius: var(--pomelo-radius-full);
+  background: var(--pomelo-glass-bg);
+  border: 1px solid var(--pomelo-glass-border);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--pomelo-highlight-inset);
+  max-width: min(72vw, 520px);
+  min-width: 0;
 }
 
 .chat-header__title {
   font-size: var(--pomelo-fs-base);
-  font-weight: 500;
+  font-weight: 600;
   margin: 0;
   color: var(--pomelo-text);
+  letter-spacing: 0.2px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-header__project {
@@ -164,13 +183,16 @@
   align-items: center;
   gap: 4px;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: var(--pomelo-radius-sm);
+  padding: 2px 8px;
+  border-radius: var(--pomelo-radius-full);
+  font-size: var(--pomelo-fs-xs);
+  font-weight: 600;
+  color: var(--pomelo-primary-light);
   transition: var(--pomelo-transition);
 }
 
 .chat-header__project:hover {
-  background: var(--pomelo-surface-highest);
+  background: var(--pomelo-primary-container);
 }
 
 .project-chevron {
@@ -379,62 +401,288 @@
   width: 100%;
 }
 
-/* ========== 空状态 - 对标豆包极简 ========== */
+/* ========== 空状态 - 工作台（英雄区 + 快捷任务 + 当前项目） ========== */
 .chat-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  flex: 1;
   text-align: center;
-  padding: 0 20px;
-  transform: translateY(-40px);
+  margin: 0 auto;
+  padding: 4px 0 26px;
+  gap: 26px;
+  width: 100%;
+}
+
+/* 仅桌面做垂直居中：小屏内容高于可视区时，auto 边距会把顶部英雄区顶出滚动起点导致看不全 */
+@media (min-width: 641px) {
+  .chat-empty {
+    margin: auto 0;
+  }
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: var(--pomelo-radius-full);
+  border: 1px solid color-mix(in srgb, var(--pomelo-primary) 38%, transparent);
+  background: var(--pomelo-grad-primary-soft);
+  color: var(--pomelo-primary-light);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+.hero__spark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pomelo-grad-primary);
+  box-shadow: 0 0 10px var(--pomelo-primary);
 }
 
 .chat-empty__logo-wrap {
-  width: 80px;
-  height: 80px;
-  border-radius: var(--pomelo-radius-xl);
-  background: transparent;
+  position: relative;
+  width: 92px;
+  height: 92px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 28px;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.hero__halo {
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 138, 61, 0.32) 0%, rgba(242, 91, 42, 0.12) 42%, transparent 70%);
+  filter: blur(6px);
+  animation: heroHalo 4.5s ease-in-out infinite;
+}
+
+@keyframes heroHalo {
+  0%, 100% { opacity: 0.75; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
 }
 
 .chat-empty__logo {
-  width: 80px;
-  height: 80px;
-  opacity: 0.9;
+  position: relative;
+  width: 84px;
+  height: 84px;
+  opacity: 1;
+  filter: drop-shadow(0 10px 24px rgba(242, 107, 42, 0.35));
 }
 
-.chat-empty__suggestions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin-top: 24px;
-}
-.suggestion-btn {
-  padding: 8px 16px;
-  border: 1px solid var(--pomelo-border);
-  border-radius: var(--pomelo-radius-xl);
-  background: var(--pomelo-surface);
-  color: var(--pomelo-text);
-  cursor: pointer;
-  font-size: var(--pomelo-fs-callout);
-  transition: all 0.2s;
-}
-.suggestion-btn:hover {
-  background: var(--pomelo-surface-high);
-  border-color: var(--pomelo-primary);
-}
 .chat-empty h2 {
-  font-size: 22px;
-  font-weight: 600;
+  font-size: 26px;
+  font-weight: 700;
   margin: 0;
   color: var(--pomelo-text);
-  letter-spacing: 0.2px;
+  letter-spacing: 0.3px;
+  line-height: 1.35;
+}
+
+.hero__accent {
+  background: var(--pomelo-grad-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.hero__sub {
+  margin: 0;
+  font-size: var(--pomelo-fs-callout);
+  color: var(--pomelo-text-tertiary);
+  line-height: 1.6;
+}
+
+.workbench {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.quick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  text-align: left;
+  border-radius: 18px;
+  border: 1px solid var(--pomelo-border);
+  background: var(--pomelo-glass-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  color: var(--pomelo-text);
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: var(--pomelo-highlight-inset);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.quick-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22), var(--pomelo-highlight-inset);
+}
+
+.quick-card:active {
+  transform: scale(0.985);
+}
+
+.quick-card__icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--pomelo-primary) 16%, transparent);
+  color: var(--pomelo-primary-light);
+}
+
+.quick-card--web .quick-card__icon {
+  background: color-mix(in srgb, var(--pomelo-accent-sky) 16%, transparent);
+  color: var(--pomelo-accent-sky);
+}
+.quick-card--bug .quick-card__icon {
+  background: color-mix(in srgb, var(--pomelo-accent-violet) 18%, transparent);
+  color: var(--pomelo-accent-violet);
+}
+.quick-card--test .quick-card__icon {
+  background: color-mix(in srgb, var(--pomelo-accent-mint) 16%, transparent);
+  color: var(--pomelo-accent-mint);
+}
+
+.quick-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quick-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pomelo-text);
+  line-height: 1.35;
+}
+
+.quick-card__desc {
+  font-size: 12px;
+  color: var(--pomelo-text-tertiary);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-card__arrow {
+  flex-shrink: 0;
+  color: var(--pomelo-text-tertiary);
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.quick-card:hover .quick-card__arrow {
+  transform: translateX(2px);
+  color: var(--pomelo-primary-light);
+}
+
+.current-project {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: 16px;
+  border: 1px solid var(--pomelo-border);
+  background: var(--pomelo-glass-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  color: var(--pomelo-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.current-project:hover {
+  border-color: color-mix(in srgb, var(--pomelo-primary) 50%, transparent);
+}
+
+.current-project__icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: var(--pomelo-primary-container);
+  color: var(--pomelo-primary-light);
+}
+
+.current-project__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.current-project__label {
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  color: var(--pomelo-text-tertiary);
+}
+
+.current-project__name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--pomelo-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.current-project__path {
+  font-size: 11.5px;
+  color: var(--pomelo-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.current-project__action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pomelo-primary-light);
 }
 
 /* ========== 加载更早 ========== */
@@ -531,13 +779,13 @@
 
 /* 用户消息 - 绿气泡 */
 .message__bubble--user {
-  background: var(--pomelo-primary);
+  background: linear-gradient(135deg, #FF8F45 0%, #EC5A26 100%);
   color: white;
   max-width: 85%;
   border-bottom-right-radius: 6px;
   padding: 10px 16px;
   font-size: 16px;
-  box-shadow: 0 1px 3px rgba(122,158,46,0.3);
+  box-shadow: 0 2px 12px rgba(242,107,42,0.28);
   line-height: 1.6;
 }
 .message__send-state {
@@ -1427,14 +1675,14 @@ body.chart-zoomed .scroll-bottom-btn {
   justify-content: center;
   width: 32px; height: 32px;
   background: var(--pomelo-primary-container);
-  border: 1px solid rgba(138, 174, 60, 0.2);
+  border: 1px solid rgba(242, 107, 42, 0.22);
   border-radius: var(--pomelo-radius-sm);
   color: var(--pomelo-primary);
   text-decoration: none;
   flex-shrink: 0;
 }
 .tool-file-download:active {
-  background: rgba(138, 174, 60, 0.25);
+  background: rgba(242, 107, 42, 0.28);
 }
 
 /* ===== 图片输入 ===== */
@@ -1520,7 +1768,7 @@ body.chart-zoomed .scroll-bottom-btn {
   padding: 6px 10px;
   margin: 6px 0;
   background: var(--pomelo-primary-container);
-  border: 1px solid rgba(138, 174, 60, 0.2);
+  border: 1px solid rgba(242, 107, 42, 0.22);
   border-radius: var(--pomelo-radius-sm);
   cursor: pointer;
   transition: all 0.2s;
@@ -1528,7 +1776,7 @@ body.chart-zoomed .scroll-bottom-btn {
   color: var(--pomelo-primary);
 }
 .tool-file-card:hover {
-  background: rgba(138, 174, 60, 0.2);
+  background: rgba(242, 107, 42, 0.22);
 }
 .tool-file-card__path {
   flex: 1;
@@ -1580,13 +1828,13 @@ body.chart-zoomed .scroll-bottom-btn {
 
 /* 工具运行中脉冲效果 */
 .tool-group.running {
-  border-color: rgba(138, 174, 60, 0.5);
+  border-color: rgba(242, 107, 42, 0.55);
   box-shadow: 0 0 12px var(--pomelo-primary-container);
 }
 
 .tool-group__item.running {
-  background: rgba(138, 174, 60, 0.08);
-  border: 1px solid rgba(138, 174, 60, 0.2);
+  background: rgba(242, 107, 42, 0.10);
+  border: 1px solid rgba(242, 107, 42, 0.22);
 }
 
 .tool-pulse-dot {
@@ -1857,9 +2105,9 @@ body.chart-zoomed .scroll-bottom-btn {
   z-index: 10;
   flex-shrink: 0;
 }
-/* 键盘弹出后输入区贴底，省掉多余安全间距 */
+/* 键盘弹出后输入区贴底，省掉多余安全间距（压过移动端让位底部导航的 padding） */
 body.kb-open .chat-input {
-  padding-bottom: 6px;
+  padding-bottom: 6px !important;
 }
 
 .composer {
@@ -2078,16 +2326,18 @@ body.kb-open .chat-input {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  min-height: 50px;
-  padding: 6px;
+  min-height: 52px;
+  padding: 6px 6px 6px 8px;
   background: var(--pomelo-surface-high);
-  border: 1px solid transparent;
-  border-radius: 26px;
-  transition: border-color 0.18s ease, background 0.18s ease;
+  border: 1px solid var(--pomelo-border);
+  border-radius: 28px;
+  box-shadow: var(--pomelo-shadow-md), var(--pomelo-highlight-inset);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 .composer__pill:focus-within {
-  background: var(--pomelo-surface-highest);
-  border-color: var(--pomelo-border);
+  background: var(--pomelo-surface-high);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 72%, transparent);
+  box-shadow: 0 0 0 3px var(--pomelo-primary-container), var(--pomelo-shadow-md);
 }
 
 .composer__input {
@@ -2129,11 +2379,16 @@ body.kb-open .chat-input {
   background: transparent;
   color: var(--pomelo-text-secondary);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
   -webkit-tap-highlight-color: transparent;
+}
+.pill-btn:hover {
+  background: var(--pomelo-bg-soft);
+  color: var(--pomelo-text);
 }
 .pill-btn:active {
   background: var(--pomelo-bg-soft);
+  transform: scale(0.94);
 }
 .pill-btn:disabled {
   opacity: 0.4;
@@ -2168,10 +2423,14 @@ body.kb-open .chat-input {
   justify-content: center;
   border: none;
   border-radius: 50%;
-  background: var(--pomelo-primary);
+  background: var(--pomelo-grad-primary);
   color: #fff;
   cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease;
+  box-shadow: var(--pomelo-shadow-primary);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.pill-send:hover {
+  filter: brightness(1.07);
 }
 .pill-send:active {
   transform: scale(0.94);
@@ -2298,7 +2557,7 @@ body.kb-open .chat-input {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(138, 174, 60, 0.3);
+  background: rgba(242, 107, 42, 0.32);
   animation: voicePulse 1.5s ease-out infinite;
 }
 
@@ -2336,7 +2595,7 @@ body.kb-open .chat-input {
   align-items: center;
   justify-content: center;
   color: #fff;
-  box-shadow: 0 0 40px rgba(138, 174, 60, 0.5);
+  box-shadow: 0 0 40px rgba(242, 107, 42, 0.55);
   animation: voiceIconPulse 1s ease-in-out infinite;
   transition: all 0.2s ease;
 }
@@ -2415,7 +2674,12 @@ body.kb-open .chat-input {
 
   .chat-input {
     padding: 6px 10px 6px;
-    padding-bottom: calc(6px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    /* 给移动端悬浮底部导航让位（导航高 56 + 底距 8 + 间隙） */
+    padding-bottom: calc(76px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  body.kb-open .chat-input {
+    padding-bottom: 6px;
   }
 
   .composer-panel {
@@ -2438,12 +2702,80 @@ body.kb-open .chat-input {
   }
 
   .chat-empty h2 {
-    font-size: var(--pomelo-fs-lg);
+    font-size: 21px;
   }
 
   .chat-empty__logo {
-    width: 70px;
-    height: 70px;
+    width: 60px;
+    height: 60px;
+  }
+
+  .chat-empty__logo-wrap {
+    width: 68px;
+    height: 68px;
+    margin: 2px 0;
+  }
+
+  .hero {
+    gap: 6px;
+  }
+
+  .hero__eyebrow {
+    font-size: 10.5px;
+    padding: 3px 10px;
+    gap: 5px;
+  }
+
+  .hero__sub {
+    font-size: 12.5px;
+  }
+
+  /* 紧凑排布，让英雄区 + 4 张卡片 + 当前项目在常见手机一屏内放得下，不被自动滚底顶掉顶部 */
+  .chat-empty {
+    gap: 14px;
+    padding: 0 0 8px;
+    margin-top: -20px;
+  }
+
+  .workbench {
+    gap: 7px;
+  }
+
+  .quick-grid {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .quick-card {
+    padding: 9px 12px;
+    border-radius: 15px;
+    gap: 10px;
+  }
+
+  .quick-card__icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .quick-card__title {
+    font-size: 14.5px;
+  }
+
+  .quick-card__desc {
+    font-size: 11.5px;
+  }
+
+  .current-project {
+    padding: 9px 12px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+
+  .current-project__icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
   }
 
   /* 16px 是 iOS 不自动放大的底线，别为了挤而改小 */

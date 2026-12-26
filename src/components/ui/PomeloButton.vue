@@ -53,49 +53,52 @@ const handleClick = (event: MouseEvent) => {
 </script>
 
 <style scoped>
+/* 全部走 --pomelo-* 令牌，深浅色主题自动适配，不再写死绿色 */
 .pomelo-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: none;
-  border-radius: var(--pomelo-radius-sm);
-  font-weight: 500;
+  border-radius: 12px;
+  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.15s ease, filter 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
   outline: none;
   white-space: nowrap;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .pomelo-button:focus-visible {
-  box-shadow: 0 0 0 3px rgba(138, 174, 60, 0.3);
+  box-shadow: 0 0 0 3px var(--pomelo-primary-container);
 }
 
 /* 变体 */
 .pomelo-button--primary {
-  background: linear-gradient(135deg, #8AAE3C 0%, #7A9E2C 100%);
-  color: white;
-  box-shadow: 0 2px 8px rgba(138, 174, 60, 0.3);
+  background: var(--pomelo-grad-primary);
+  color: var(--pomelo-on-primary);
+  box-shadow: var(--pomelo-shadow-primary);
 }
 .pomelo-button--primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #9ABE4C 0%, #8AAE3C 100%);
-  box-shadow: 0 4px 12px rgba(138, 174, 60, 0.4);
+  filter: brightness(1.07);
   transform: translateY(-1px);
 }
 .pomelo-button--primary:active:not(:disabled) {
-  transform: translateY(0);
-  box-shadow: 0 2px 4px rgba(138, 174, 60, 0.3);
+  transform: translateY(0) scale(0.98);
+  filter: brightness(0.98);
 }
 
 .pomelo-button--secondary {
-  background: #F5F8EE;
-  color: #6B8A2E;
-  border: 1px solid #D4E0B8;
+  background: var(--pomelo-bg-soft);
+  color: var(--pomelo-text);
+  border: 1px solid var(--pomelo-border);
 }
 .pomelo-button--secondary:hover:not(:disabled) {
-  background: #E8F0D8;
-  border-color: #8AAE3C;
+  background: var(--pomelo-primary-container);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
+  color: var(--pomelo-primary-light);
 }
 
 .pomelo-button--success {
@@ -109,47 +112,47 @@ const handleClick = (event: MouseEvent) => {
 }
 
 .pomelo-button--danger {
-  background: linear-gradient(135deg, #C25E1A 0%, #A04E0A 100%);
+  background: linear-gradient(135deg, #FF6A5E 0%, #E5483B 100%);
   color: white;
-  box-shadow: 0 2px 8px rgba(194, 94, 26, 0.3);
+  box-shadow: 0 4px 14px rgba(229, 72, 59, 0.3);
 }
 .pomelo-button--danger:hover:not(:disabled) {
-  background: linear-gradient(135deg, #D26E2A 0%, #C25E1A 100%);
-  box-shadow: 0 4px 12px rgba(194, 94, 26, 0.4);
+  filter: brightness(1.06);
+  transform: translateY(-1px);
 }
 
 .pomelo-button--ghost {
   background: transparent;
-  color: #6B8A2E;
+  color: var(--pomelo-text-secondary);
 }
 .pomelo-button--ghost:hover:not(:disabled) {
-  background: #F5F8EE;
+  background: var(--pomelo-bg-soft);
+  color: var(--pomelo-primary-light);
 }
 
 .pomelo-button--text {
   background: transparent;
-  color: #6B8A2E;
+  color: var(--pomelo-primary-light);
   padding: 4px 8px;
 }
 .pomelo-button--text:hover:not(:disabled) {
-  background: #F5F8EE;
-  text-decoration: underline;
+  background: var(--pomelo-primary-container);
 }
 
 /* 尺寸 */
 .pomelo-button--small {
-  padding: 6px 12px;
-  font-size: var(--pomelo-fs-xs);
-  border-radius: var(--pomelo-radius-sm);
+  padding: 7px 14px;
+  font-size: var(--pomelo-fs-sm);
+  border-radius: 10px;
 }
 .pomelo-button--medium {
-  padding: 8px 16px;
+  padding: 9px 18px;
   font-size: var(--pomelo-fs-callout);
 }
 .pomelo-button--large {
   padding: 12px 24px;
   font-size: 16px;
-  border-radius: var(--pomelo-radius-md);
+  border-radius: 14px;
 }
 
 /* 状态 */
@@ -187,23 +190,5 @@ const handleClick = (event: MouseEvent) => {
 .pomelo-button__icon :deep(svg) {
   width: 1em;
   height: 1em;
-}
-
-/* 深色模式 */
-.dark .pomelo-button--secondary {
-  background: rgba(138, 174, 60, 0.1);
-  color: #A8C858;
-  border-color: rgba(138, 174, 60, 0.3);
-}
-.dark .pomelo-button--secondary:hover:not(:disabled) {
-  background: rgba(138, 174, 60, 0.2);
-}
-.dark .pomelo-button--ghost,
-.dark .pomelo-button--text {
-  color: #A8C858;
-}
-.dark .pomelo-button--ghost:hover:not(:disabled),
-.dark .pomelo-button--text:hover:not(:disabled) {
-  background: rgba(138, 174, 60, 0.1);
 }
 </style>

@@ -141,8 +141,8 @@ defineExpose({ focus })
 }
 
 .pomelo-input__container:focus-within {
-  border-color: #8AAE3C;
-  box-shadow: 0 0 0 3px rgba(138, 174, 60, 0.15);
+  border-color: var(--pomelo-primary);
+  box-shadow: 0 0 0 3px var(--pomelo-primary-container);
 }
 
 .pomelo-input-wrapper--error .pomelo-input__container {

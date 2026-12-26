@@ -29,6 +29,8 @@
     </div>
     <template v-else>
       <router-view />
+      <!-- 移动端底部导航（桌面端 CSS 隐藏） -->
+      <MobileTabBar v-if="!safetySetup" />
 
       <!-- 首次启动选一次安全档位。不放关闭按钮：不选就没有安全的默认值，
            让他滑过去等于默认拿"宽松"档去动文件。 -->
@@ -67,6 +69,7 @@
 import { onMounted, onUnmounted, computed, watch, ref } from 'vue'
 import { useSettingsStore, isDesktopEnv } from './stores/settings'
 import { installViewportSync } from './utils/viewport'
+import MobileTabBar from './components/MobileTabBar.vue'
 
 const settingsStore = useSettingsStore()
 
@@ -78,7 +81,7 @@ const theme = computed<'dark' | 'light'>(() =>
 
 // 手机状态栏颜色跟着主题走，避免浅色界面顶一条深色栏
 watch(theme, (t) => {
-  const color = t === 'dark' ? '#08080A' : '#F7F7F9'
+  const color = t === 'dark' ? '#0A0C11' : '#F7F5F1'
   let meta = document.querySelector('meta[name="theme-color"]')
   if (!meta) {
     meta = document.createElement('meta')
@@ -298,43 +301,73 @@ onMounted(async () => {
   bottom: var(--pomeloz-kb, 0px);
   z-index: 0;
   overflow: hidden;
-  background: var(--pomelo-bg);
+  background-color: var(--pomelo-bg);
+  /* 环境光：左上暖橙、右上青绿、底部淡紫 + 极淡点阵纹理。各页面根容器设为透明后透出来 */
+  background-image:
+    radial-gradient(920px 540px at 10% -10%, rgba(255, 138, 61, 0.16), transparent 62%),
+    radial-gradient(760px 500px at 102% 14%, rgba(111, 216, 176, 0.07), transparent 66%),
+    radial-gradient(820px 560px at 50% 112%, rgba(155, 140, 255, 0.08), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1.3px);
+  background-size: auto, auto, auto, 24px 24px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-position: 0 0, 0 0, 0 0, 0 0;
   color: var(--pomelo-text);
   font-family: 'ChillRound', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Micro Hei", 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* 浅色主题：暖纸底 + 淡暖光晕 + 暖灰点阵 */
+.pomeloz-app.light {
+  background-color: var(--pomelo-bg);
+  background-image:
+    radial-gradient(900px 520px at 8% -8%, rgba(255, 141, 69, 0.13), transparent 62%),
+    radial-gradient(720px 480px at 104% 10%, rgba(111, 216, 176, 0.10), transparent 66%),
+    radial-gradient(760px 520px at 50% 112%, rgba(122, 106, 224, 0.06), transparent 70%),
+    radial-gradient(rgba(31, 28, 24, 0.07) 1px, transparent 1.3px);
+  background-size: auto, auto, auto, 24px 24px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-position: 0 0, 0 0, 0 0, 0 0;
+}
+
 /* ========== 深色主题（默认）- 高级灰科技风 ========== */
 :root {
-  /* 强调色 - 柚子绿 */
-  --pomelo-primary: #7A9E2E;
-  --pomelo-on-primary: #fff;
-  --pomelo-primary-container: rgba(122, 158, 46, 0.15);
-  --pomelo-on-primary-container: #9DC45A;
-  --pomelo-primary-dark: #5E7A24;
-  --pomelo-primary-light: #9DC45A;
+  /* 强调色 - 暖阳橙（取自 logo，品牌主色贯穿交互） */
+  --pomelo-primary: #F26B2A;
+  --pomelo-on-primary: #FFFFFF;
+  --pomelo-primary-container: rgba(242, 107, 42, 0.16);
+  --pomelo-on-primary-container: #FFB47A;
+  --pomelo-primary-dark: #C94F1A;
+  --pomelo-primary-light: #FFA15C;
+
+  /* 品牌渐变 / 辅助色（新增，供按钮、标题高亮、卡片点缀使用） */
+  --pomelo-grad-primary: linear-gradient(135deg, #FF9A4D 0%, #F25B2A 100%);
+  --pomelo-grad-primary-soft: linear-gradient(135deg, rgba(255, 154, 77, 0.18), rgba(242, 91, 42, 0.12));
+  --pomelo-accent-amber: #FFC24D;
+  --pomelo-accent-mint: #6FD8B0;
+  --pomelo-accent-violet: #9B8CFF;
+  --pomelo-accent-sky: #63B8FF;
 
   /* 次要色 */
-  --pomelo-secondary: #8E8E93;
-  --pomelo-secondary-container: rgba(142, 142, 147, 0.15);
+  --pomelo-secondary: #8A93A6;
+  --pomelo-secondary-container: rgba(138, 147, 166, 0.15);
 
-  /* 五层 Surface - 每层至少差 6% 亮度，暗光下也能看出边界 */
-  --pomelo-surface-lowest: #000000;
-  --pomelo-surface-low: #101012;
-  --pomelo-surface: #161618;
-  --pomelo-surface-high: #1E1E21;
-  --pomelo-surface-highest: #2A2A2E;
+  /* 五层 Surface - 冷调墨黑，每层亮度差 ≥6%，暗光下层次清晰 */
+  --pomelo-surface-lowest: #06070A;
+  --pomelo-surface-low: #0F1218;
+  --pomelo-surface: #141821;
+  --pomelo-surface-high: #1B202B;
+  --pomelo-surface-highest: #252B39;
 
-  /* 背景 - 深黑（不用纯黑，避免 OLED 上卡片"浮不起来"） */
-  --pomelo-bg: #08080A;
-  --pomelo-bg-gradient: linear-gradient(180deg, #08080A 0%, #101012 100%);
+  /* 背景 - 深空墨黑（不用纯黑，避免 OLED 上卡片"浮不起来"） */
+  --pomelo-bg: #0A0C11;
+  --pomelo-bg-gradient: linear-gradient(180deg, #0A0C11 0%, #0E1118 100%);
 
   /* 浮层 / 卡片（之前缺这三个令牌，所有引用都掉到 fallback 的深色值上） */
-  --pomelo-bg-elevated: #1E1E21;
-  --pomelo-bg-soft: rgba(255, 255, 255, 0.06);
-  --pomelo-surface-card: #161618;
-  --pomelo-green: #8AAE3C; /* 旧代码里的别名，统一指回主色系 */
+  --pomelo-bg-elevated: #1B202B;
+  --pomelo-bg-soft: rgba(255, 255, 255, 0.055);
+  --pomelo-surface-card: #141821;
+  --pomelo-green: #8FCB6B; /* 旧代码里的别名，统一指回主色系 */
 
   /* 字号阶梯 - 只有 5 档，别再写 11.5px 这种 */
   --pomelo-fs-xs: 12px;
@@ -354,34 +387,34 @@ onMounted(async () => {
   --pomelo-space-5: 24px;
 
   /* 文字 */
-  --pomelo-text: #FFFFFF;
-  --pomelo-text-secondary: #EBEBF5;
-  --pomelo-text-tertiary: #8E8E93;
+  --pomelo-text: #F5F7FB;
+  --pomelo-text-secondary: #C9D0DD;
+  --pomelo-text-tertiary: #858FA3;
 
   /* 边框/轮廓 */
-  --pomelo-border: #2E2E32;
-  --pomelo-outline: #48484A;
-  --pomelo-outline-variant: #3A3A3E;
+  --pomelo-border: #252B38;
+  --pomelo-outline: #3B4558;
+  --pomelo-outline-variant: #2E3646;
 
   /* 状态色 */
-  --pomelo-success: #30D158;
-  --pomelo-warning: #FF9F0A;
-  --pomelo-danger: #FF453A;
-  --pomelo-error: #FF453A;
-  --pomelo-error-container: rgba(255, 69, 58, 0.15);
+  --pomelo-success: #4ADE80;
+  --pomelo-warning: #FFB547;
+  --pomelo-danger: #FF5A4E;
+  --pomelo-error: #FF5A4E;
+  --pomelo-error-container: rgba(255, 90, 78, 0.15);
 
   /* 毛玻璃 */
-  --pomelo-glass-bg: rgba(28, 28, 30, 0.7);
-  --pomelo-glass-bg-strong: rgba(28, 28, 30, 0.9);
+  --pomelo-glass-bg: rgba(15, 18, 25, 0.72);
+  --pomelo-glass-bg-strong: rgba(12, 15, 21, 0.92);
   --pomelo-glass-border: rgba(255, 255, 255, 0.08);
-  --pomelo-glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --pomelo-glass-shadow: 0 10px 36px rgba(0, 0, 0, 0.5);
   --pomelo-glass-blur: blur(20px) saturate(180%);
 
   /* 阴影 */
-  --pomelo-shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
-  --pomelo-shadow-md: 0 4px 12px rgba(0,0,0,0.5);
-  --pomelo-shadow-lg: 0 8px 24px rgba(0,0,0,0.6);
-  --pomelo-shadow-primary: 0 4px 16px rgba(122, 158, 46, 0.28);
+  --pomelo-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --pomelo-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --pomelo-shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.55);
+  --pomelo-shadow-primary: 0 6px 20px rgba(242, 107, 42, 0.32);
 
   /* 圆角 */
   --pomelo-radius-sm: 8px;
@@ -409,50 +442,60 @@ onMounted(async () => {
   --pomelo-transition-slow: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* ========== 浅色主题 ========== */
+/* ========== 浅色主题 - 暖纸白 + 暖阳橙 ========== */
 .light {
-  --pomelo-primary: #8AAE3C;
+  --pomelo-primary: #E85D1F;
   --pomelo-on-primary: #FFFFFF;
-  --pomelo-primary-container: rgba(138, 174, 60, 0.1);
-  --pomelo-on-primary-container: #6B8A28;
-  --pomelo-primary-dark: #6B8A28;
-  --pomelo-primary-light: #A8C663;
+  --pomelo-primary-container: rgba(232, 93, 31, 0.10);
+  --pomelo-on-primary-container: #A6430E;
+  --pomelo-primary-dark: #B8470F;
+  --pomelo-primary-light: #F5843F;
+  --pomelo-grad-primary: linear-gradient(135deg, #FF8D45 0%, #E8551D 100%);
+  --pomelo-grad-primary-soft: linear-gradient(135deg, rgba(255, 141, 69, 0.14), rgba(232, 85, 29, 0.08));
+  --pomelo-accent-amber: #E8A020;
+  --pomelo-accent-mint: #2FA57B;
+  --pomelo-accent-violet: #7A6AE0;
+  --pomelo-accent-sky: #2F8FE0;
 
-  --pomelo-secondary: #8E8E93;
-  --pomelo-secondary-container: rgba(142, 142, 147, 0.12);
+  --pomelo-secondary: #8A8178;
+  --pomelo-secondary-container: rgba(138, 129, 120, 0.12);
 
   --pomelo-surface-lowest: #FFFFFF;
-  --pomelo-surface-low: #F7F7F9;
-  --pomelo-surface: #F2F2F4;
+  --pomelo-surface-low: #FAF8F5;
+  --pomelo-surface: #F4F1EC;
   --pomelo-surface-high: #FFFFFF;
-  --pomelo-surface-highest: #E8E8EB;
+  --pomelo-surface-highest: #ECE7DF;
 
-  --pomelo-bg: #F7F7F9;
-  --pomelo-bg-gradient: linear-gradient(180deg, #F7F7F9 0%, #FFFFFF 100%);
+  --pomelo-bg: #F7F5F1;
+  --pomelo-bg-gradient: linear-gradient(180deg, #F9F7F3 0%, #F4F1EB 100%);
 
   /* 浅色下浮层/卡片必须是白的，否则会出现"黑卡片黑字" */
   --pomelo-bg-elevated: #FFFFFF;
-  --pomelo-bg-soft: rgba(0, 0, 0, 0.04);
+  --pomelo-bg-soft: rgba(31, 28, 24, 0.045);
   --pomelo-surface-card: #FFFFFF;
-  --pomelo-green: #8AAE3C;
+  --pomelo-green: #5C9E3F;
 
-  --pomelo-text: #1C1C1E;
-  --pomelo-text-secondary: #3A3A3C;
-  --pomelo-text-tertiary: #6E6E73;
+  --pomelo-text: #1F1C18;
+  --pomelo-text-secondary: #45403A;
+  --pomelo-text-tertiary: #8A8178;
 
-  --pomelo-border: #E3E3E8;
-  --pomelo-outline: #C7C7CC;
-  --pomelo-outline-variant: #D8D8DD;
+  --pomelo-border: #E9E2D8;
+  --pomelo-outline: #D2C8BA;
+  --pomelo-outline-variant: #DED5C8;
 
-  --pomelo-glass-bg: rgba(255, 255, 255, 0.7);
-  --pomelo-glass-bg-strong: rgba(255, 255, 255, 0.9);
-  --pomelo-glass-border: rgba(0, 0, 0, 0.06);
-  --pomelo-glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+  --pomelo-danger: #E5483B;
+  --pomelo-error: #E5483B;
+  --pomelo-error-container: rgba(229, 72, 59, 0.10);
 
-  --pomelo-shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
-  --pomelo-shadow-md: 0 4px 12px rgba(0,0,0,0.08);
-  --pomelo-shadow-lg: 0 8px 24px rgba(0,0,0,0.1);
-  --pomelo-shadow-primary: 0 4px 16px rgba(138, 174, 60, 0.2);
+  --pomelo-glass-bg: rgba(255, 255, 255, 0.78);
+  --pomelo-glass-bg-strong: rgba(255, 255, 255, 0.94);
+  --pomelo-glass-border: rgba(31, 28, 24, 0.07);
+  --pomelo-glass-shadow: 0 10px 36px rgba(80, 60, 40, 0.10);
+
+  --pomelo-shadow-sm: 0 1px 3px rgba(80, 60, 40, 0.06);
+  --pomelo-shadow-md: 0 6px 18px rgba(80, 60, 40, 0.09);
+  --pomelo-shadow-lg: 0 16px 44px rgba(80, 60, 40, 0.13);
+  --pomelo-shadow-primary: 0 6px 20px rgba(232, 93, 31, 0.24);
 }
 
 /* ========== Liquid Glass 通用类 ========== */
@@ -706,5 +749,49 @@ onMounted(async () => {
   margin: 6px 0 0;
   font-size: var(--pomelo-fs-xs);
   color: var(--pomelo-text-tertiary);
+}
+
+/* ========== 品牌升级：渐变徽标 / 主按钮 ========== */
+.pairing__logo,
+.setup__logo {
+  background: var(--pomelo-grad-primary);
+  box-shadow: var(--pomelo-shadow-primary);
+}
+.pairing__btn {
+  background: var(--pomelo-grad-primary);
+  font-weight: 600;
+  box-shadow: var(--pomelo-shadow-primary);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.pairing__btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.pairing__btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+/* 配对页 / 安全档位弹层：卡片带玻璃质感与高光边 */
+.pairing {
+  background:
+    radial-gradient(600px 380px at 15% 0%, rgba(255, 138, 61, 0.16), transparent 65%),
+    radial-gradient(520px 360px at 100% 100%, rgba(155, 140, 255, 0.10), transparent 70%),
+    var(--pomelo-surface-lowest);
+}
+.pairing__card,
+.setup__card {
+  background: var(--pomelo-surface-card);
+  box-shadow: var(--pomelo-shadow-lg), var(--pomelo-highlight-inset);
+}
+.setup {
+  background:
+    radial-gradient(640px 420px at 12% 0%, rgba(255, 138, 61, 0.16), transparent 65%),
+    radial-gradient(560px 380px at 100% 100%, rgba(111, 216, 176, 0.08), transparent 70%),
+    var(--pomelo-surface-lowest);
+}
+.setup__opt {
+  background: var(--pomelo-surface-low);
+}
+.setup__opt--active {
+  background: var(--pomelo-grad-primary-soft);
+  box-shadow: 0 0 0 1px var(--pomelo-primary) inset;
 }
 </style>

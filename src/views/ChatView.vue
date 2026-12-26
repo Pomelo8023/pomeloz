@@ -93,28 +93,66 @@
 
     <!-- 消息列表 -->
     <div ref="messagesContainer" class="chat-messages" @scroll="onScroll">
-      <!-- 空状态 -->
+      <!-- 空状态：工作台 -->
       <div v-if="chatStore.messages.length === 0" class="chat-empty">
-        <div class="chat-empty__logo-wrap">
-          <img src="@/assets/logo.svg" alt="PomeloZ" class="chat-empty__logo" />
+        <div class="hero">
+          <div class="hero__eyebrow"><span class="hero__spark"></span>PomeloZ · 你的 AI 全栈搭子</div>
+          <div class="chat-empty__logo-wrap">
+            <span class="hero__halo" aria-hidden="true"></span>
+            <img src="@/assets/logo.svg" alt="PomeloZ" class="chat-empty__logo" />
+          </div>
+          <h2>{{ greeting }}，<span class="hero__accent">想做点什么？</span></h2>
+          <p class="hero__sub">一句话说需求，从写代码、跑测试到打包成能用的成品</p>
         </div>
-        <h2>{{ greeting }}，有什么我能帮你的吗？</h2>
-        <div class="chat-empty__suggestions">
-          <button class="suggestion-btn" @click="sendSuggestion('帮我看看这个项目的结构')">
-            <PomeloIcon name="folder" :size="16" />
-            看看项目结构
-          </button>
-          <button class="suggestion-btn" @click="sendSuggestion('帮我画一下整体架构图')">
-            <PomeloIcon name="grid" :size="16" />
-            画架构图
-          </button>
-          <button class="suggestion-btn" @click="sendSuggestion('帮我找找代码里的 bug')">
-            <PomeloIcon name="search" :size="16" />
-            找 bug
-          </button>
-          <button class="suggestion-btn" @click="sendSuggestion('帮我写个单元测试')">
-            <PomeloIcon name="check" :size="16" />
-            写测试
+
+        <div class="workbench">
+          <div class="quick-grid">
+            <button class="quick-card quick-card--game" @click="sendSuggestion('帮我做一个能在手机上玩的竖屏小游戏，带计分和重新开始，并打包成 APK')">
+              <span class="quick-card__icon"><PomeloIcon name="play" :size="19" /></span>
+              <span class="quick-card__body">
+                <span class="quick-card__title">做个小游戏</span>
+                <span class="quick-card__desc">从玩法到 APK 一条龙</span>
+              </span>
+              <PomeloIcon class="quick-card__arrow" name="chevron-right" :size="15" />
+            </button>
+            <button class="quick-card quick-card--web" @click="sendSuggestion('帮我做一个单文件 HTML 网页小工具（番茄钟），双击就能用')">
+              <span class="quick-card__icon"><PomeloIcon name="grid" :size="19" /></span>
+              <span class="quick-card__body">
+                <span class="quick-card__title">做个网页工具</span>
+                <span class="quick-card__desc">单文件 HTML，双击可用</span>
+              </span>
+              <PomeloIcon class="quick-card__arrow" name="chevron-right" :size="15" />
+            </button>
+            <button class="quick-card quick-card--bug" @click="sendSuggestion('帮我检查这个项目，找出并修复潜在的 bug，修完跑一遍测试')">
+              <span class="quick-card__icon"><PomeloIcon name="search" :size="19" /></span>
+              <span class="quick-card__body">
+                <span class="quick-card__title">找 bug 修代码</span>
+                <span class="quick-card__desc">定位问题，修完自动回归</span>
+              </span>
+              <PomeloIcon class="quick-card__arrow" name="chevron-right" :size="15" />
+            </button>
+            <button class="quick-card quick-card--test" @click="sendSuggestion('帮我给这个项目的核心模块补一套单元测试，并运行确认全部通过')">
+              <span class="quick-card__icon"><PomeloIcon name="check" :size="19" /></span>
+              <span class="quick-card__body">
+                <span class="quick-card__title">写测试跑一遍</span>
+                <span class="quick-card__desc">给核心逻辑补上安全网</span>
+              </span>
+              <PomeloIcon class="quick-card__arrow" name="chevron-right" :size="15" />
+            </button>
+          </div>
+
+          <button
+            v-if="projectStore.currentProject"
+            class="current-project"
+            @click="goProjects()"
+          >
+            <span class="current-project__icon"><PomeloIcon name="folder" :size="18" /></span>
+            <span class="current-project__body">
+              <span class="current-project__label">当前项目</span>
+              <span class="current-project__name">{{ projectStore.currentProject.name }}</span>
+              <span class="current-project__path">{{ projectStore.currentProject.path }}</span>
+            </span>
+            <span class="current-project__action">切换<PomeloIcon name="chevron-right" :size="14" /></span>
           </button>
         </div>
       </div>

@@ -23,15 +23,15 @@ html, body, #app {
 
 /* 加到主屏幕（standalone）时也保持深色底，避免启动白闪 */
 html {
-  background: #08080A;
+  background: #0A0C11;
   overscroll-behavior: none;
 }
 
 body {
   font-family: 'ChillRound', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
-  color: #2C3323;
-  background: #08080A;
+  color: #F5F7FB;
+  background: #0A0C11;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   /* 移除移动端双击缩放延迟 */
@@ -50,7 +50,7 @@ body::before {
   left: -100vw;
   right: -100vw;
   bottom: -100vh;
-  background: var(--pomelo-bg, #08080A);
+  background: var(--pomelo-bg, #0A0C11);
   z-index: -1;
   pointer-events: none;
 }

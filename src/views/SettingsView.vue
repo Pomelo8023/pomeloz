@@ -2045,7 +2045,7 @@ watch(currentPage, (page) => {
 .qr-section {
   margin-bottom: 20px; text-align: center;
   padding: 20px;
-  background: rgba(138, 174, 60, 0.06);
+  background: rgba(242, 107, 42, 0.06);
   border: 1px solid rgba(138, 174, 60, 0.2);
   border-radius: var(--pomelo-radius-md);
 }
@@ -2132,9 +2132,12 @@ watch(currentPage, (page) => {
 .provider-block {
   margin-top: 16px;
   padding: 16px;
-  background: var(--pomelo-surface-high);
-  border-radius: var(--pomelo-radius-md);
+  background: var(--pomelo-glass-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border-radius: 18px;
   border: 1px solid var(--pomelo-border);
+  box-shadow: var(--pomelo-highlight-inset);
 }
 
 .provider-block__header {
@@ -2151,23 +2154,27 @@ watch(currentPage, (page) => {
 }
 
 .use-btn {
-  padding: 4px 12px;
-  border-radius: var(--pomelo-radius-sm);
-  border: 1px solid #8aae3c;
+  padding: 5px 13px;
+  border-radius: var(--pomelo-radius-full);
+  border: 1px solid color-mix(in srgb, var(--pomelo-primary) 60%, transparent);
   background: transparent;
-  color: #8aae3c;
+  color: var(--pomelo-primary-light);
   font-size: var(--pomelo-fs-xs);
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
-.use-btn:hover { background: rgba(138,174,60,0.1); }
+.use-btn:hover { background: var(--pomelo-primary-container); border-color: var(--pomelo-primary); }
 
 .current-badge {
-  padding: 4px 12px;
-  border-radius: var(--pomelo-radius-sm);
+  padding: 5px 13px;
+  border-radius: var(--pomelo-radius-full);
   border: none;
-  background: #8aae3c;
-  color: #fff;
+  background: var(--pomelo-grad-primary);
+  color: var(--pomelo-on-primary);
+  font-weight: 600;
   font-size: var(--pomelo-fs-xs);
+  box-shadow: var(--pomelo-shadow-primary);
   cursor: default;
 }
 
@@ -2891,4 +2898,139 @@ watch(currentPage, (page) => {
   white-space: nowrap;
 }
 .update-backup__btn { flex-shrink: 0; }
+</style>
+
+<style scoped>
+/* ========== 视觉升级覆盖层（后置，覆盖前面同名规则） ========== */
+.settings-view {
+  background: transparent;
+}
+
+.settings-header {
+  padding: 14px 18px 10px;
+}
+
+.settings-header__back {
+  background: var(--pomelo-glass-bg);
+  border: 1px solid var(--pomelo-glass-border);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.settings-header__back:hover {
+  background: var(--pomelo-primary-container);
+  border-color: color-mix(in srgb, var(--pomelo-primary) 55%, transparent);
+  color: var(--pomelo-primary-light);
+}
+
+.settings-header__title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.settings-content {
+  padding: 6px 18px 48px;
+}
+
+.settings-group__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 2px 9px;
+  padding-left: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  color: var(--pomelo-text-tertiary);
+}
+
+.settings-group__label::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--pomelo-grad-primary);
+}
+
+.settings-group__label:first-child {
+  margin-top: 10px;
+}
+
+.settings-card {
+  background: var(--pomelo-glass-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--pomelo-border);
+  border-radius: 18px;
+  box-shadow: var(--pomelo-highlight-inset);
+}
+
+.settings-item {
+  padding: 15px 16px;
+}
+
+.settings-item:hover {
+  background: var(--pomelo-bg-soft);
+}
+
+.settings-item__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-item__subtitle {
+  font-size: 12px;
+  color: var(--pomelo-text-tertiary);
+  margin-top: 3px;
+}
+
+.settings-item__arrow {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--pomelo-bg-soft);
+  color: var(--pomelo-text-tertiary);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.settings-item:hover .settings-item__arrow {
+  background: var(--pomelo-primary-container);
+  color: var(--pomelo-primary-light);
+}
+
+.settings-divider {
+  height: 1px;
+  margin: 0 16px 0 16px;
+  background: color-mix(in srgb, var(--pomelo-border) 70%, transparent);
+}
+
+.switch input:checked + .slider {
+  background: var(--pomelo-grad-primary);
+  border-color: transparent;
+  box-shadow: var(--pomelo-shadow-primary);
+}
+
+.settings-version {
+  margin-top: 24px;
+  letter-spacing: 0.4px;
+}
+
+@media (max-width: 640px) {
+  .settings-header {
+    padding: 12px 14px 8px;
+  }
+
+  .settings-header__title {
+    font-size: 22px;
+  }
+
+  .settings-content {
+    padding: 6px 14px calc(88px + var(--pomeloz-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+}
 </style>
